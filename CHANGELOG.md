@@ -6,8 +6,13 @@ Write a version's entry before releasing it, and put the same prose in `release-
 
 ## [Unreleased]
 
+## [0.16] — 2026-12-01
+
 **Added**
 - **Pinned commands.** Each row of the Commands pane has a pin button. Pinned commands show in a **Pinned** section at the top of the pane, and in a new **Commands** menu at the foot of the menu bar window, which replaces the mrk-menu button and also holds **mrk-menu** and **All Commands…**. A pinned command asks first and runs in the console, as its row does. `tidy-projects --apply ff,refs,worktrees,branches` and `prune-deployments --dry-run` start pinned. A pin is kept as the command's name, in Dipstick's own settings (`pinnedCommands`), and looked up in mrk-menu's list each time, so it always runs the line mrk lists now.
+
+**Updating**
+- From 0.8, **Update and Relaunch** installs this version in place.
 
 ## [0.15] — 2026-11-25
 
