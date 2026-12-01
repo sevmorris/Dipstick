@@ -243,10 +243,12 @@ the console's screen (`consoleStyle`), the pane mrk Settings shows
 (`selectedPane`), the Defaults pane's trackpad switch and filter
 (`defaultsWithTrackpad`, `defaultsFilter`), and the names of the pinned
 commands (`pinnedCommands`), once you pin or unpin one. `snapshot-prefs`
-exports the domain, so the pins go with your other settings to a new Mac. AppKit keeps the menu bar icon's
-position in the same domain, as it does for any menu bar item. The windows
-remember no frame. Apart from that, Dipstick writes the `.command` files and
-`config/dock.txt`. The update check is its one network request.
+exports the domain, so the pins go with your other settings to a new Mac.
+AppKit keeps the menu bar icon's position in the same domain, as it does for
+any menu bar item. The windows remember no frame. Apart from that, the one
+file Dipstick writes itself is `config/dock.txt`; everything else is written
+by mrk's scripts, which Dipstick runs. The update check is its one network
+request.
 
 ## Install
 
