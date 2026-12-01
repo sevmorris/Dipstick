@@ -51,8 +51,13 @@ and runs nothing until you ask:
 | `scripts/default-apps --apply` | Default Apps |
 
 Every other fix runs in Dipstick's console, the full-screen ones too:
-`make sync ARGS=--push` and `make brew` draw mrk-picker or gum there, and the
-mrk-menu button draws mrk-menu. Nothing opens Terminal.
+`make sync ARGS=--push` and `make brew` draw mrk-picker or gum there, and
+mrk-menu draws there too. Nothing opens Terminal.
+
+The **Commands** menu at the foot of the window lists the commands you pinned
+in the Commands pane (below), then **mrk-menu**, which opens the launcher in
+the console, and **All Commands…**, which opens the pane. A pinned command asks
+first and runs in the console, exactly as its row in the pane does.
 
 With Barkeep 1.17.0 or later installed, in `/Applications` or
 `~/Applications`, the fix for a package the Brewfile lacks, `make sync`, is a
@@ -71,7 +76,7 @@ installed copy by its path, never a build of Barkeep elsewhere.
 | Login Items | `config/login-items.txt` and `sync-login-items --check` | **Add**, **Ignore** and **Remove** run `sync-login-items --add`, `--ignore` and `--remove` |
 | Dock | `config/dock.txt` and `dock-setup --check` | Reordering, adding and removing write `config/dock.txt`, the plain list `dock-setup` reads. **Apply…** runs `make dock` in the console, after a confirmation |
 | Default Apps | `default-apps --check`: each file type and link of `config/default-apps.tsv`, under the app the list gives it, with the app that opens it now | **Snapshot…** runs `default-apps --snapshot`, which records the types you gave to an app with Get Info. **Apply…** runs `default-apps --apply` in the console, after a confirmation, where macOS asks about each type. Needs mrk from [sevmorris/mrk#175](https://github.com/sevmorris/mrk/pull/175); an older checkout shows the pane's advice to pull |
-| Commands | `bin/mrk-menu --json`: mrk-menu's commands, in its groups and order | **Run…** runs a command exactly as the row shows it, in the checkout, in the console, after a confirmation. nuke-mrk runs only after you type `nuke`, as mrk-menu asks |
+| Commands | `bin/mrk-menu --json`: mrk-menu's commands, in its groups and order, with the pinned ones again at the top | **Run…** runs a command exactly as the row shows it, in the checkout, in the console, after a confirmation. nuke-mrk runs only after you type `nuke`, as mrk-menu asks. The pin button pins or unpins a command |
 
 **The Commands pane runs what it shows.** Unlike a menu bar fix, a command
 there never opens another pane or Barkeep in its place: `make defaults` runs
@@ -88,6 +93,16 @@ without `bin/mrk-menu` needs `make build-tools`, and one whose mrk-menu
 predates `--json` needs `make pull`. A list of a later schema than Dipstick
 reads is refused, since a key whose meaning changed could make a row run
 something other than it says.
+
+**Pin the commands you run often.** A pinned command shows again in a
+**Pinned** section at the top of the pane, and in the menu bar window's
+**Commands** menu. Until you pin or unpin one,
+`tidy-projects --apply ff,refs,worktrees,branches` and
+`prune-deployments --dry-run` are pinned. Dipstick keeps a pin as the
+command's name alone and looks it up in mrk-menu's list each time: when mrk
+changes the line a command runs, its pin runs the new line, and a command mrk
+drops shows nowhere until mrk lists it again. The menu bar window reads the
+list when it opens, unless it read it in the last two minutes.
 
 **A key that is off** is one that `config/defaults-skip.tsv` lists:
 `make defaults` leaves it as it is, and `defaults.sh --check` calls it
@@ -137,7 +152,7 @@ mrk Settings.
 
 Every command Dipstick runs for you runs in its console: a window with a
 phosphor screen like Magic Backup Machine's, over a terminal of Dipstick's
-own. The fixes of the menu bar window, the mrk-menu button and the commands of
+own. The fixes of the menu bar window, its Commands menu and the commands of
 the panes use the same console, one command at a time. Dipstick runs the command with zsh
 in the checkout, with the login shell's environment and `MRK_ROOT`. You type in
 the console to answer what the command asks, such as `mrk-push`'s commit
@@ -223,10 +238,12 @@ macOS asks about Dipstick, not Terminal.
 
 ### What Dipstick stores
 
-Dipstick keeps four values in its defaults domain, `io.github.sevmorris.Dipstick`:
+Dipstick keeps five values in its defaults domain, `io.github.sevmorris.Dipstick`:
 the console's screen (`consoleStyle`), the pane mrk Settings shows
-(`selectedPane`), and the Defaults pane's trackpad switch and filter
-(`defaultsWithTrackpad`, `defaultsFilter`). AppKit keeps the menu bar icon's
+(`selectedPane`), the Defaults pane's trackpad switch and filter
+(`defaultsWithTrackpad`, `defaultsFilter`), and the names of the pinned
+commands (`pinnedCommands`), once you pin or unpin one. `snapshot-prefs`
+exports the domain, so the pins go with your other settings to a new Mac. AppKit keeps the menu bar icon's
 position in the same domain, as it does for any menu bar item. The windows
 remember no frame. Apart from that, Dipstick writes the `.command` files and
 `config/dock.txt`. The update check is its one network request.

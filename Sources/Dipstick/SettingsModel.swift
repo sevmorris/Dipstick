@@ -77,7 +77,7 @@ final class SettingsModel {
         loginItems = LoginItemsModel(checkout: checkout, runner: runner)
         dock = DockModel(checkout: checkout, runner: runner, home: home)
         defaultApps = DefaultAppsModel(checkout: checkout, runner: runner)
-        commands = CommandsModel(checkout: checkout, runner: runner)
+        commands = CommandsModel(checkout: checkout, runner: runner, store: store)
         selection = store.string(forKey: "selectedPane").flatMap(Pane.init(rawValue:)) ?? .preferences
         // A decision changes what mrk-status reports: the Unrecorded panel's
         // uncommitted files, and the drift the panels count.
@@ -138,17 +138,61 @@ final class SettingsModel {
 /// pane runs each one exactly as it is written, as mrk-menu does, and never
 /// opens a pane or Barkeep in its place as a fix does: a row does what its
 /// label says.
+///
+/// A command can be pinned: the pane shows it again at the top, and the menu
+/// bar's Commands menu lists it. A pin is the command's name alone, looked up
+/// in the list each time it is read, never a copy of its line: when mrk
+/// changes what a command runs, its pin runs the new line, and when mrk drops
+/// a command, its pin shows nowhere until mrk lists it again.
 @Observable @MainActor
 final class CommandsModel {
+    /// Where the pins are kept, in the app's domain, so snapshot-prefs takes
+    /// them to the next Mac with the rest of it.
+    static let pinsKey = "pinnedCommands"
+    /// What is pinned until the first pin or unpin: the two that a person
+    /// keeping the repositories tidy runs most, the cleanups that lose no
+    /// work and the look at which deployments would go.
+    static let defaultPins = ["tidy-projects --apply ff,refs,worktrees,branches", "prune-deployments --dry-run"]
+
     let checkout: MrkCheckout
     let runner: MrkRunner
+    let store: UserDefaults
     var phase: LoadPhase = .idle
     var categories: [CommandCatalog.Category] = []
     var search = ""
+    /// When the list was last read, for the menu bar to read it again when
+    /// it is old.
+    private(set) var loadedAt: Date?
+    /// The pinned commands' names, in the order they were pinned.
+    private(set) var pins: [String] {
+        didSet { store.set(pins, forKey: Self.pinsKey) }
+    }
 
-    init(checkout: MrkCheckout, runner: MrkRunner) {
+    init(checkout: MrkCheckout, runner: MrkRunner, store: UserDefaults = .app) {
         self.checkout = checkout
         self.runner = runner
+        self.store = store
+        pins = store.stringArray(forKey: Self.pinsKey) ?? Self.defaultPins
+    }
+
+    func isPinned(_ command: CommandCatalog.Command) -> Bool { pins.contains(command.name) }
+
+    func togglePin(_ command: CommandCatalog.Command) {
+        if let index = pins.firstIndex(of: command.name) {
+            pins.remove(at: index)
+        } else {
+            pins.append(command.name)
+        }
+    }
+
+    /// The pinned commands that mrk-menu lists, in its order.
+    var pinned: [CommandCatalog.Command] {
+        categories.flatMap(\.commands).filter(isPinned)
+    }
+
+    /// The pinned commands the search leaves, for the pane's Pinned section.
+    var shownPinned: [CommandCatalog.Command] {
+        shown.flatMap(\.commands).filter(isPinned)
     }
 
     var count: Int { categories.reduce(0) { $0 + $1.commands.count } }
@@ -162,8 +206,12 @@ final class CommandsModel {
     /// Reads the list. mrk-menu is built, not checked out, so a checkout that
     /// has not run make build-tools has none; one built before
     /// 2026-11-05 refuses --json, and MrkRunner says this mrk is older.
-    func load() async {
-        phase = .loading
+    ///
+    /// `quietly` keeps a list already read on screen while it reads again,
+    /// as the menu bar does each time it opens over a list that is old.
+    func load(quietly: Bool = false) async {
+        if !(quietly && phase == .loaded) { phase = .loading }
+        defer { loadedAt = Date() }
         let tool = checkout.file(MrkCommand.menuList.script)
         guard FileManager.default.isExecutableFile(atPath: tool.path) else {
             categories = []

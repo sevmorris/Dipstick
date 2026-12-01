@@ -391,6 +391,37 @@ final class StatusModel {
         updateDockPresence()
     }
 
+    // MARK: - Pinned commands
+
+    /// The commands pinned in the Commands pane, for the menu bar's Commands
+    /// menu: none until mrk-menu's list has been read.
+    var pinnedCommands: [CommandCatalog.Command] { settings?.commands.pinned ?? [] }
+
+    /// Where reading mrk-menu's list stands, for the Commands menu to say why
+    /// it lists no pinned command.
+    var commandsPhase: LoadPhase { settings?.commands.phase ?? .idle }
+
+    /// Reads mrk-menu's list for the Commands menu when it has not been read
+    /// in the last `staleAfter` seconds, as opening the menu bar's window
+    /// runs mrk-status: a pin names a command, and the line it runs is
+    /// whatever mrk-menu lists for it now. A list already read stays on
+    /// screen while it reads again.
+    func refreshCommandsIfStale() {
+        Task {
+            let commands = await settingsModel().commands
+            if commands.phase.isLoading { return }
+            if let loadedAt = commands.loadedAt, Date().timeIntervalSince(loadedAt) < Self.staleAfter { return }
+            await commands.load(quietly: true)
+        }
+    }
+
+    /// Runs a pinned command from the menu bar, as its row in the Commands
+    /// pane runs it.
+    @discardableResult
+    func runPinned(_ command: CommandCatalog.Command) -> Task<Void, Never>? {
+        settings?.run(command)
+    }
+
     /// mrk Settings' window, for `--snapshot` to draw.
     var settingsWindowForSnapshot: NSWindow? { settingsWindow?.window }
 

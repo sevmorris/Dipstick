@@ -237,3 +237,144 @@ final class CommandsPaneTests: XCTestCase {
         XCTAssertNil(model.console)
     }
 }
+
+/// Pinned commands: kept by name in the app's store, shown at the top of the
+/// Commands pane and in the menu bar's Commands menu, and run as the pane's
+/// rows run them.
+@MainActor
+final class PinnedCommandsTests: XCTestCase {
+    private let pruneDryRun = "prune-deployments --dry-run"
+    private let tidyApply = "tidy-projects --apply ff,refs,worktrees,branches"
+
+    /// Before the first pin or unpin, the two cleanups are pinned, in
+    /// mrk-menu's order, and nothing is written to the store.
+    func testTheDefaultPinsInTheMenusOrder() async throws {
+        let stub = try StubMrk()
+        try stub.menu(try Fixture.text("mrk-menu.json"))
+        let settings = await stub.model().settingsModel()
+
+        await settings.load(.commands)
+
+        XCTAssertEqual(settings.commands.pinned.map(\.name), [tidyApply, pruneDryRun])
+        XCTAssertEqual(settings.commands.pinned.map(\.command),
+                       ["bin/tidy-projects --apply ff,refs,worktrees,branches", "bin/prune-deployments --dry-run"])
+        XCTAssertNil(stub.store().object(forKey: CommandsModel.pinsKey))
+    }
+
+    /// A pin or an unpin is kept, and a model made later reads it. Unpinning
+    /// every command leaves none pinned, not the defaults again.
+    func testPinsAreKeptInTheStore() async throws {
+        let stub = try StubMrk()
+        try stub.menu(try Fixture.text("mrk-menu.json"))
+        let settings = await stub.model().settingsModel()
+        await settings.load(.commands)
+        let commands = settings.commands
+        let all = commands.categories.flatMap(\.commands)
+        let pull = try XCTUnwrap(all.first { $0.name == "make pull" })
+
+        commands.togglePin(pull)
+        XCTAssertTrue(commands.isPinned(pull))
+        XCTAssertEqual(commands.pinned.map(\.name), ["make pull", tidyApply, pruneDryRun])
+        XCTAssertEqual(stub.store().stringArray(forKey: CommandsModel.pinsKey), [tidyApply, pruneDryRun, "make pull"])
+
+        for command in commands.pinned { commands.togglePin(command) }
+        XCTAssertEqual(commands.pinned, [])
+        XCTAssertEqual(stub.store().stringArray(forKey: CommandsModel.pinsKey), [])
+        let later = CommandsModel(checkout: stub.checkout, runner: stub.runner(), store: stub.store())
+        XCTAssertEqual(later.pins, [])
+    }
+
+    /// The Pinned section shows the pinned commands the search leaves.
+    func testThePinnedSectionFollowsTheSearch() async throws {
+        let stub = try StubMrk()
+        try stub.menu(try Fixture.text("mrk-menu.json"))
+        let settings = await stub.model().settingsModel()
+        await settings.load(.commands)
+
+        settings.commands.search = "--dry-run"
+        XCTAssertEqual(settings.commands.shownPinned.map(\.name), [pruneDryRun])
+        settings.commands.search = "maintenance"
+        XCTAssertEqual(settings.commands.shownPinned.map(\.name), [tidyApply, pruneDryRun])
+        settings.commands.search = "brewfile"
+        XCTAssertEqual(settings.commands.shownPinned, [])
+    }
+
+    /// A pin is a name, looked up in the list as mrk-menu prints it now: a
+    /// changed line runs as changed, and a command mrk dropped shows nowhere,
+    /// though its pin is kept for when mrk lists it again.
+    func testAPinRunsTheLineMrkListsNow() async throws {
+        let stub = try StubMrk()
+        try stub.menu("""
+        {"schema": 1, "categories": [{"name": "Maintenance", "commands": [
+          {"name": "prune-deployments --dry-run", "description": "d", "command": "bin/prune-deployments --dry-run --keep 10",
+           "terminal": false, "type_to_confirm": ""}]}]}
+        """)
+        let settings = await stub.model().settingsModel()
+        await settings.load(.commands)
+
+        XCTAssertEqual(settings.commands.pinned.map(\.command), ["bin/prune-deployments --dry-run --keep 10"])
+        XCTAssertEqual(settings.commands.pins, [tidyApply, pruneDryRun])
+    }
+
+    /// The menu bar has no pinned command until the list is read, reads it
+    /// when it opens, and does not read it again while it is fresh.
+    func testTheMenuBarReadsTheListWhenItOpens() async throws {
+        let stub = try StubMrk()
+        try stub.menu(try Fixture.text("mrk-menu.json"))
+        let model = stub.model()
+        XCTAssertEqual(model.pinnedCommands, [])
+        XCTAssertEqual(model.commandsPhase, .idle)
+
+        model.refreshCommandsIfStale()
+        while model.commandsPhase != .loaded { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.pinnedCommands.map(\.name), [tidyApply, pruneDryRun])
+
+        model.refreshCommandsIfStale()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("bin/mrk-menu") }.count, 1, "\(stub.calls)")
+    }
+
+    /// Reading the list again quietly keeps the list on screen meanwhile.
+    func testAQuietReadKeepsTheList() async throws {
+        let stub = try StubMrk()
+        try stub.menu(try Fixture.text("mrk-menu.json"))
+        let commands = await stub.model().settingsModel().commands
+        await commands.load()
+
+        let reading = Task { await commands.load(quietly: true) }
+        XCTAssertEqual(commands.phase, .loaded)
+        await reading.value
+        XCTAssertEqual(commands.phase, .loaded)
+        XCTAssertEqual(commands.count, 39)
+    }
+
+    /// A pinned command from the menu bar asks, then runs its line in the
+    /// console, as its row in the pane does; it waits for a decision, as the
+    /// pane's rows do.
+    func testAPinnedCommandRunsAsItsRowDoes() async throws {
+        let stub = try StubMrk()
+        try stub.menu("""
+        {"schema": 1, "categories": [{"name": "Maintenance", "commands": [
+          {"name": "prune-deployments --dry-run", "description": "d", "command": "make prune",
+           "terminal": false, "type_to_confirm": ""}]}]}
+        """)
+        try stub.write("Makefile", "prune:\n\t@echo pruned\n")
+        var asked: [String] = []
+        let model = stub.model(confirmCommand: { command, _ in asked.append(command.command); return "" })
+        model.refreshCommandsIfStale()
+        while model.commandsPhase != .loaded { try await Task.sleep(for: .milliseconds(20)) }
+        let prune = try XCTUnwrap(model.pinnedCommands.first)
+
+        model.settings?.loginItems.busy = "Rectangle"
+        XCTAssertNil(model.runPinned(prune))
+        XCTAssertEqual(asked, [])
+        model.settings?.loginItems.busy = nil
+
+        await model.runPinned(prune)?.value
+        XCTAssertEqual(asked, ["make prune"])
+        XCTAssertEqual(model.console?.command, "make prune")
+        XCTAssertEqual(model.console?.state, .exited(0))
+        XCTAssertTrue(model.console?.screen.text.contains("pruned") == true)
+        model.closeConsole()
+    }
+}

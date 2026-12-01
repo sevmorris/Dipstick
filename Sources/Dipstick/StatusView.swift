@@ -28,7 +28,10 @@ struct StatusView: View {
             footer
         }
         .frame(width: 440)
-        .onAppear { model.refreshIfStale() }
+        .onAppear {
+            model.refreshIfStale()
+            model.refreshCommandsIfStale()
+        }
     }
 
     private var header: some View {
@@ -81,13 +84,50 @@ struct StatusView: View {
             Button("Settings…") { model.openSettings() }
                 .keyboardShortcut(",", modifiers: .command)
                 .help("Open mrk Settings: app preferences, macOS defaults, login items and the Dock")
-            Button("mrk-menu") { model.run("mrk-menu", confirm: false) }
-                .help("Open the mrk-menu launcher in Dipstick's console")
+            CommandsMenu(model: model)
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+}
+
+/// The commands pinned in the Commands pane, each run as its row there runs
+/// it, then mrk-menu itself and the pane.
+private struct CommandsMenu: View {
+    let model: StatusModel
+
+    var body: some View {
+        Menu("Commands") {
+            let pinned = model.pinnedCommands
+            if pinned.isEmpty {
+                Text(emptyText)
+            } else {
+                Section("Pinned") {
+                    ForEach(pinned) { command in
+                        Button(command.name) { model.runPinned(command) }
+                            .help(command.description)
+                    }
+                }
+                .disabled(model.settings?.isDeciding == true)
+            }
+            Divider()
+            Button("mrk-menu") { model.run("mrk-menu", confirm: false) }
+                .help("Open the mrk-menu launcher in Dipstick's console")
+            Button("All Commands…") { model.openSettings(.commands) }
+                .help("Open the Commands pane of mrk Settings, where a command is pinned")
+        }
+        .fixedSize()
+        .help("Run a pinned command, mrk-menu, or any of mrk-menu's commands")
+    }
+
+    private var emptyText: String {
+        switch model.commandsPhase {
+        case .idle, .loading: return "Reading mrk-menu's commands…"
+        case .failed: return "Could not read mrk-menu's commands: see the Commands pane"
+        case .loaded: return "No pinned commands: pin one in the Commands pane"
+        }
     }
 }
 
