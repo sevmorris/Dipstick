@@ -6,6 +6,9 @@ Write a version's entry before releasing it, and put the same prose in `release-
 
 ## [Unreleased]
 
+**Developer**
+- **The self-updater's disk image tests skip when hdiutil cannot mount the image**, as they already did when it could not build one. On macOS 27, hdiutil sometimes stalls while it mounts an image (once for ten minutes on a local run). On GitHub's macOS 27 runner, a mount that stalled reached its two-minute deadline and failed `testACopyPastItsDeadlineFailsStagingAndCleansUp` in DoublEnder and WaxOnWaxOff, because the mount's timeout looked like the copy's timeout that the test expects.
+
 ## [0.16] — 2026-12-01
 
 **Added**
