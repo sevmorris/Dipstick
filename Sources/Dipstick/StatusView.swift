@@ -84,6 +84,8 @@ struct StatusView: View {
             Button("Settings…") { model.openSettings() }
                 .keyboardShortcut(",", modifiers: .command)
                 .help("Open mrk Settings: app preferences, macOS defaults, login items and the Dock")
+            Button("Homebrew…") { model.openHomebrew() }
+                .help("Open the Homebrew window: mrk's Brewfile, and what Homebrew has that it lacks")
             CommandsMenu(model: model)
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }
@@ -321,24 +323,24 @@ private struct FullDiskAccessButton: View {
 }
 
 /// The fix's own command is the label, so what a click runs is never a guess.
-/// A fix that a pane of mrk Settings makes instead names that pane: a click
-/// opens it, and runs nothing.
+/// A fix that a pane of mrk Settings or the Homebrew window makes instead
+/// names it: a click opens it, and runs nothing.
 private struct FixButton: View {
     let command: String
     let model: StatusModel
 
-    private var inBarkeep: Bool { model.opensInBarkeep(command) }
-    private var route: FixRoute? { inBarkeep ? nil : FixRoute.route(for: command) }
+    private var inHomebrew: Bool { FixRoute.opensHomebrew(command) }
+    private var route: FixRoute? { inHomebrew ? nil : FixRoute.route(for: command) }
     /// The console takes one command at a time, and waits for a pane's
     /// decision.
-    private var waiting: Bool { !inBarkeep && route == nil && model.isBusy }
+    private var waiting: Bool { !inHomebrew && route == nil && model.isBusy }
 
     var body: some View {
         Button {
             model.run(command)
         } label: {
-            if inBarkeep {
-                Label("Barkeep…", systemImage: "shippingbox")
+            if inHomebrew {
+                Label("Homebrew…", systemImage: "shippingbox")
                     .font(.caption)
                     .lineLimit(1)
             } else if let route {
@@ -355,7 +357,7 @@ private struct FixButton: View {
         .controlSize(.small)
         .frame(maxWidth: 170, alignment: .trailing)
         .disabled(waiting)
-        .help(inBarkeep ? "Open Barkeep's Untracked list, which adds, adopts or ignores each package with sync, in place of \(command)"
+        .help(inHomebrew ? "Open the Homebrew window's Untracked list, which adds, adopts or ignores each package with sync, in place of \(command)"
               : route.map { "Open \($0.pane.title) in mrk Settings, which shows what \(command) would change" }
               ?? (waiting ? "A command is running in the console, or a pane is making a change"
                   : "Run \(command) in Dipstick's console"))

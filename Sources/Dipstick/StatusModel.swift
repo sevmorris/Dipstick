@@ -3,7 +3,7 @@ import Observation
 
 /// What the menu bar shows: the last report, the last failure, and when; the
 /// command running in the console; and mrk Settings, the window over mrk's
-/// lists, once it has been opened.
+/// lists, and the Homebrew window, over the Brewfile, once each has opened.
 @Observable @MainActor
 final class StatusModel {
     typealias EnvironmentProvider = @Sendable () async -> [String: String]
@@ -21,10 +21,9 @@ final class StatusModel {
     /// mrk Settings' model: made the first time the window opens, and kept,
     /// so each pane keeps what it read.
     private(set) var settings: SettingsModel?
-    /// The installed Barkeep that opens its Untracked list from a link, found
-    /// at each refresh: the fix for a package that the Brewfile lacks goes
-    /// there (BarkeepLink). Nil without one.
-    private(set) var barkeepApp: URL?
+    /// The Homebrew window's model: made the first time the window opens,
+    /// and kept.
+    private(set) var homebrew: HomebrewModel?
     /// Runs mrk's scripts for mrk Settings, and keeps each checkout's
     /// contract.
     @ObservationIgnored private(set) lazy var runner = MrkRunner(environment: { [weak self] in
@@ -39,13 +38,10 @@ final class StatusModel {
     private let opensWindows: Bool
     @ObservationIgnored private var consoleWindow: ConsoleWindowController?
     @ObservationIgnored private var settingsWindow: SettingsWindowController?
+    @ObservationIgnored private var homebrewWindow: HomebrewWindowController?
     /// Where the settings window keeps what it stores: the app's own store,
     /// unless a test gives its own.
     private let settingsStore: UserDefaults
-    /// Finds Barkeep, and opens a link in it: LaunchServices and NSWorkspace,
-    /// unless a test gives its own.
-    private let findBarkeep: @MainActor () -> URL?
-    private let openInBarkeep: @MainActor (URL) -> Void
     /// Asks before a command of the Commands pane runs, and returns what was
     /// typed ("" with nothing to type), or nil for Cancel: an alert, unless a
     /// test gives its own answer.
@@ -71,15 +67,11 @@ final class StatusModel {
     /// shell's, unless a test gives its own.
     init(home: String = NSHomeDirectory(), opensWindows: Bool = true,
          environment: EnvironmentProvider? = nil, settingsStore: UserDefaults = .app,
-         findBarkeep: (@MainActor () -> URL?)? = nil,
-         openInBarkeep: @escaping @MainActor (URL) -> Void = { BarkeepLink.open(in: $0) },
          confirmCommand: @escaping CommandConfirmer = StatusModel.askToRun) {
         self.home = home
         self.opensWindows = opensWindows
         self.settingsStore = settingsStore
         self.environmentProvider = environment ?? { await Self.loginShellEnvironment(home: home) }
-        self.findBarkeep = findBarkeep ?? { BarkeepLink.installedApp(home: home) }
-        self.openInBarkeep = openInBarkeep
         self.confirmCommand = confirmCommand
     }
 
@@ -158,9 +150,6 @@ final class StatusModel {
                 environment = await environmentProvider()
                 await runner.forgetEnvironment()
             }
-            // Before the report, so its fix buttons show where they go.
-            barkeepApp = findBarkeep()
-
             switch await StatusRunner.fetch(environment: environment ?? [:], home: home) {
             case .success(let fresh):
                 report = fresh
@@ -191,23 +180,18 @@ final class StatusModel {
         return env
     }
 
-    /// Whether Barkeep makes `command`'s fix in its Untracked list: the fix is
-    /// `make sync`, and an installed Barkeep opens the list from its link.
-    func opensInBarkeep(_ command: String) -> Bool {
-        barkeepApp != nil && BarkeepLink.makes(command)
-    }
-
     /// Runs `command` in the checkout, as the TUI's `f` does, in Dipstick's
     /// console: the fixes that draw a full screen too, mrk-menu and the
     /// pickers of sync, sync-login-items and brew, since the console is a
     /// terminal that draws one. A fix asks first, as `f` does. A fix that a
     /// pane of mrk Settings makes instead (FixRoute) opens that pane: it
     /// shows what the fix would change, and runs nothing until asked. So does
-    /// the fix that Barkeep makes (`opensInBarkeep`): it opens Barkeep's
-    /// Untracked list.
+    /// the fix for a package the Brewfile lacks, `make sync`
+    /// (`FixRoute.opensHomebrew`): it opens the Homebrew window's Untracked
+    /// list, which adds, adopts or ignores each package with sync.
     func run(_ command: String, confirm: Bool = true) {
-        if opensInBarkeep(command), let app = barkeepApp {
-            openInBarkeep(app)
+        if FixRoute.opensHomebrew(command) {
+            openHomebrew(.untracked)
             return
         }
         if let route = FixRoute.route(for: command) {
@@ -230,7 +214,8 @@ final class StatusModel {
     /// is written, as mrk-menu does, in the console. mrk-menu --json marks
     /// some `terminal`, for a program that cannot draw a full screen; the
     /// console draws one, and runs them all. Unlike `run`, it never opens a
-    /// pane or Barkeep in its place, so a row does what its label says. It
+    /// pane or the Homebrew window in its place, so a row does what its label
+    /// says. It
     /// asks first, and a command with a word to type runs only when that
     /// word was typed. The task ends when the command has exited.
     @discardableResult
@@ -274,17 +259,23 @@ final class StatusModel {
     var isConsoleRunning: Bool { console?.isRunning == true }
 
     /// Whether a fix that runs in the console must wait: one is running
-    /// there, or a pane is running one of its decisions.
-    var isBusy: Bool { isConsoleRunning || settings?.isDeciding == true }
+    /// there, or a pane or the Homebrew window is running one of its
+    /// decisions.
+    var isBusy: Bool {
+        isConsoleRunning || settings?.isDeciding == true || homebrew?.isDeciding == true
+    }
 
     /// Runs a command in the console, in the checkout, and runs mrk-status
     /// again once it has exited, after reading `pane` again when a pane
-    /// started it. One at a time: while one runs, this brings it to the front
-    /// instead. One that has exited gives way.
-    func runInConsole(_ command: String, pane: Pane? = nil) async {
+    /// started it, and the Homebrew window when it is open. One at a time:
+    /// while one runs, this brings it to the front instead. One that has
+    /// exited gives way. Returns the command's exit status, or nil when it
+    /// did not run or did not exit.
+    @discardableResult
+    func runInConsole(_ command: String, pane: Pane? = nil) async -> Int32? {
         if isConsoleRunning {
             showConsole()
-            return
+            return nil
         }
         closeConsole()
         let session = ConsoleSession(command: command, pane: pane)
@@ -309,13 +300,17 @@ final class StatusModel {
         let shell = await resolvedEnvironment()
         await session.run(environment: Self.consoleEnvironment(shell, root: repoRoot), directory: repoRoot)
         window?.commandChanged()
-        guard case .exited = session.state else { return }
+        guard case .exited(let status) = session.state else { return nil }
         // A command can change what any pane shows, so the pane on screen
-        // reads mrk again too.
+        // reads mrk again too, and so does the Homebrew window.
         if let settings, let shown = pane ?? (settingsWindow != nil ? settings.selection : nil) {
             await settings.load(shown)
         }
+        if let homebrew, homebrewWindow != nil || !opensWindows {
+            await homebrew.reloadAll()
+        }
         await refreshAfterFix()
+        return status
     }
 
     /// A pane changed mrk: a switch, a login item decision, or an edit of
@@ -391,6 +386,62 @@ final class StatusModel {
         updateDockPresence()
     }
 
+    // MARK: - Homebrew
+
+    /// The Homebrew window's model, made the first time it is asked for, over
+    /// the checkout the login shell names. The first time, Commit and Push
+    /// takes Barkeep's value, from Barkeep's domain, unless a test or the
+    /// snapshot gives its own store.
+    func homebrewModel() async -> HomebrewModel {
+        if let homebrew { return homebrew }
+        _ = await resolvedEnvironment()
+        if let homebrew { return homebrew }
+        let legacy = settingsStore === UserDefaults.standard
+            ? UserDefaults(suiteName: HomebrewModel.barkeepDomain) : nil
+        // A model with no windows is a test's: it never asks the real brew.
+        let made = HomebrewModel(checkout: checkout, runner: runner, store: settingsStore,
+                                 legacyStore: legacy, asksHomebrew: opensWindows)
+        made.host = self
+        homebrew = made
+        return made
+    }
+
+    /// Opens the Homebrew window, at `tab` when given, and reads the Brewfile
+    /// and sync's drift: what the window read when it was last open can be
+    /// old. The task ends once it has read them.
+    @discardableResult
+    func openHomebrew(_ tab: HomebrewModel.Tab? = nil) -> Task<Void, Never> {
+        Task {
+            let homebrew = await homebrewModel()
+            if let tab { homebrew.tab = tab }
+            if opensWindows { showHomebrewWindow(homebrew) }
+            await homebrew.load()
+        }
+    }
+
+    private func showHomebrewWindow(_ homebrew: HomebrewModel) {
+        if homebrewWindow == nil {
+            homebrewWindow = HomebrewWindowController(
+                homebrew: homebrew, status: self,
+                closed: { [weak self] in self?.homebrewDidClose() })
+        }
+        homebrewWindow?.show()
+        updateDockPresence()
+    }
+
+    /// The Homebrew window, for `--snapshot` to draw.
+    var homebrewWindowForSnapshot: NSWindow? { homebrewWindow?.window }
+
+    func closeHomebrew() {
+        homebrewWindow?.close()
+    }
+
+    private func homebrewDidClose() {
+        homebrewWindow = nil
+        homebrew?.stopWatching()
+        updateDockPresence()
+    }
+
     // MARK: - Pinned commands
 
     /// The commands pinned in the Commands pane, for the menu bar's Commands
@@ -434,23 +485,27 @@ final class StatusModel {
         updateDockPresence()
     }
 
-    /// Refresh, from the menu bar's menu: mrk-status, and the pane mrk
-    /// Settings shows.
+    /// Refresh, from the menu bar's menu: mrk-status, the pane mrk Settings
+    /// shows, and the Homebrew window.
     func refreshAll() async {
         if let settings, settingsWindow != nil {
             await settings.load(settings.selection ?? .preferences)
         }
+        if let homebrew, homebrewWindow != nil {
+            await homebrew.reloadAll()
+        }
         await refresh(reloadEnvironment: true)
     }
 
-    /// Dipstick has a Dock icon while it has a window open, mrk Settings or
-    /// the console, and none when only its menu bar icon is left. A window
+    /// Dipstick has a Dock icon while it has a window open, mrk Settings, the
+    /// Homebrew window or the console, and none when only its menu bar icon
+    /// is left. A window
     /// with no Dock icon is lost behind another app's, and the app menu, with
     /// Check for Updates… and Refresh, shows only for an app in the Dock.
     private func updateDockPresence() {
         guard opensWindows else { return }
         let policy: NSApplication.ActivationPolicy =
-            settingsWindow != nil || consoleWindow != nil ? .regular : .accessory
+            settingsWindow != nil || homebrewWindow != nil || consoleWindow != nil ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)
         if policy == .regular { NSApp.activate() }

@@ -6,7 +6,9 @@ holds that mrk has not recorded, what is behind, Time Machine, and the
 installation. The panels are the ones `mrk-status` shows in a terminal.
 Dipstick is a second way to read them. Its second window, mrk Settings, shows
 mrk's lists in `config/`: app preferences, macOS defaults, login items and the
-Dock. mrk Settings was Gearbox, an app of its own, until Dipstick took it in.
+Dock. Its third, the Homebrew window, shows mrk's Brewfile and what Homebrew
+has installed that the Brewfile lacks. mrk Settings was Gearbox, and the
+Homebrew window was Barkeep, each an app of its own until Dipstick took it in.
 
 **The rule:** Dipstick runs mrk's own scripts through their check modes and
 decision options, and never does their work itself. When it needs an interface
@@ -59,13 +61,12 @@ in the Commands pane (below), then **mrk-menu**, which opens the launcher in
 the console, and **All Commands…**, which opens the pane. A pinned command asks
 first and runs in the console, exactly as its row in the pane does.
 
-With Barkeep 1.17.0 or later installed, in `/Applications` or
-`~/Applications`, the fix for a package the Brewfile lacks, `make sync`, is a
-**Barkeep…** button instead. A click opens Barkeep's Untracked list, where each
-package is added, adopted or ignored with mrk's `sync`. Dipstick opens the
-installed copy by its path, never a build of Barkeep elsewhere.
+The fix for a package the Brewfile lacks, `make sync`, is a **Homebrew…**
+button. A click opens the Homebrew window's Untracked list (below), where each
+package is added, adopted or ignored with mrk's `sync`.
 
-**Settings…** opens mrk Settings at the pane it showed last.
+**Settings…** opens mrk Settings at the pane it showed last, and **Homebrew…**
+opens the Homebrew window.
 
 ## mrk Settings
 
@@ -79,7 +80,7 @@ installed copy by its path, never a build of Barkeep elsewhere.
 | Commands | `bin/mrk-menu --json`: mrk-menu's commands, in its groups and order, with the pinned ones again at the top | **Run…** runs a command exactly as the row shows it, in the checkout, in the console, after a confirmation. nuke-mrk runs only after you type `nuke`, as mrk-menu asks. The pin button pins or unpins a command |
 
 **The Commands pane runs what it shows.** Unlike a menu bar fix, a command
-there never opens another pane or Barkeep in its place: `make defaults` runs
+there never opens another pane or the Homebrew window in its place: `make defaults` runs
 `make defaults`, and `sync --push` runs sync with its mrk-picker, as mrk-menu
 does, both in the console. The list is mrk's
 ([sevmorris/mrk#156](https://github.com/sevmorris/mrk/pull/156)), so a command
@@ -133,20 +134,75 @@ pane shows mrk's own reason. With an mrk from before `mrk-contract`, a script
 that exits 2 and names an option Dipstick passes as unknown is an mrk older
 than Dipstick. Any other refusal shows mrk's own reason.
 
-**Dipstick never commits by itself.** The panes change files in the mrk
+**Dipstick commits nothing by itself.** The panes change files in the mrk
 checkout: `config/dock.txt`; the login-items list, through
 `sync-login-items`; and the skip list, through `defaults.sh`. Committing stays
 with `mrk-push` and `pushall`, with their secret scan and gates, and the
-Unrecorded panel shows what is waiting. Barkeep's own edits wait the same way.
-The one fix that commits is mrk's: `make sync ARGS=--push` in the console, or,
-with Barkeep 1.16.0 or later and its Commit and Push setting on, Barkeep's add,
-which runs `sync --push`. After each change, Dipstick runs `mrk-status` again.
+Unrecorded panel shows what is waiting. The Homebrew window's own edits wait
+the same way. What commits is mrk's `sync --push`: in the console, from the
+Commands pane, or from the Homebrew window's add and prune while its **Commit
+and Push** setting is on. After each change, Dipstick runs `mrk-status` again.
 
-While mrk Settings or the console is open, Dipstick has a Dock icon and a menu
-bar: **Check for Updates…** and **mrk Settings…** (⌘,) in the Dipstick menu,
-and **Refresh** (⌘R) in the View menu. When both windows close, only the menu
-bar icon is left. Opening Dipstick from Finder or Spotlight while it runs opens
+While mrk Settings, the Homebrew window or the console is open, Dipstick has a
+Dock icon and a menu bar: **Check for Updates…**, **mrk Settings…** (⌘,) and
+**Homebrew…** (⇧⌘B) in the Dipstick menu, and **Refresh** (⌘R) in the View
+menu. When all three windows close, only the menu bar icon is left. Opening Dipstick from Finder or Spotlight while it runs opens
 mrk Settings.
+
+## The Homebrew window
+
+The Homebrew window shows `~/mrk/Brewfile`, or the Brewfile of the checkout
+that `MRK_ROOT` names, and no other. It needs `scripts/sync`,
+`scripts/check-picker-desc` and `tools/picker/descriptions.tsv` in the
+checkout; without them it says to run `make pull`, and the rest of Dipstick
+works as before. Select a package to see its description, version,
+dependencies, examples and man page; the inspector on the right holds the
+actions.
+
+mrk's own scripts make the decisions, so the window keeps mrk's checks instead
+of copying them:
+
+- **Untracked** lists what `sync --check --details` reports: the packages you
+  installed that the Brewfile lacks, without the names in `~/.mrk/sync-ignore`,
+  and the Brewfile entries whose packages are not installed. When sync prints
+  lines and Dipstick reads none of them, the list says this Dipstick is older
+  than mrk's output, rather than show itself empty.
+- **Add to Brewfile** runs `sync --add`. A cask goes under the `## Casks -`
+  section of its app's category, which the window shows before you add it; a
+  formula goes in the section you pick. Each entry gets its mrk-picker
+  description.
+- **Ignore** runs `sync --ignore`. **Remove from Brewfile** on a package that
+  is not installed runs `sync --prune`.
+- **Remove from Brewfile** on a package Homebrew still has installed asks what
+  happens to it: uninstall it, keep the app outside Homebrew, or leave it
+  installed. Keeping the app, offered for a cask that installs only apps and
+  links into them, deletes the cask's record in Homebrew's Caskroom, so the app
+  stays in Applications and you update it yourself. Adopt hands it back to
+  Homebrew.
+- The edits sync has no option for, which are moving an entry, renaming or
+  deleting a section, and removing an installed package, Dipstick makes to
+  the Brewfile itself. After each one it runs
+  `check-picker-desc --fix`, so no description is missing or left behind.
+- **Install**, **Reinstall**, **Upgrade**, **Uninstall**, **Tap** and
+  **Untap**, and the toolbar's **N updates**, run `brew` in the console, where
+  a cask can ask for your password. While the console runs, the window waits;
+  when the command exits, the window reads the Brewfile and sync again.
+
+**Commit and Push**, in the toolbar, is on at first. With it, each add and
+each prune runs `sync --push` in the console, so you see what it commits and
+anything it asks: sync commits the Brewfile and the description table, and
+pushes that commit to GitHub when it is the one commit GitHub does not have.
+Otherwise sync keeps the commit and says why, and `mrk-push` pushes it. With
+the setting off, or an mrk whose sync does not take `--push`, the window
+commits nothing, and an add, an ignore or a prune runs without the console.
+The window's other edits are not committed either: commit those with
+`mrk-push` or `pushall`. The first time, the setting takes the value Barkeep
+had.
+
+Before it runs `sync` or `check-picker-desc`, the window reads the checkout's
+`scripts/mrk-contract`, as the panes do. When a script does not take an option
+Dipstick passes, nothing runs, and the alert says to run `make pull`. When a
+script refuses, the alert shows the line it marks ✗.
 
 ## The console
 
@@ -238,16 +294,19 @@ macOS asks about Dipstick, not Terminal.
 
 ### What Dipstick stores
 
-Dipstick keeps five values in its defaults domain, `io.github.sevmorris.Dipstick`:
+Dipstick keeps six values in its defaults domain, `io.github.sevmorris.Dipstick`:
 the console's screen (`consoleStyle`), the pane mrk Settings shows
 (`selectedPane`), the Defaults pane's trackpad switch and filter
-(`defaultsWithTrackpad`, `defaultsFilter`), and the names of the pinned
-commands (`pinnedCommands`), once you pin or unpin one. `snapshot-prefs`
+(`defaultsWithTrackpad`, `defaultsFilter`), the names of the pinned
+commands (`pinnedCommands`), once you pin or unpin one, and the Homebrew
+window's Commit and Push setting (`pushBrewfileChanges`), once you change it
+or Barkeep had a value for it. `snapshot-prefs`
 exports the domain, so the pins go with your other settings to a new Mac.
 AppKit keeps the menu bar icon's position in the same domain, as it does for
-any menu bar item. The windows remember no frame. Apart from that, the one
-file Dipstick writes itself is `config/dock.txt`; everything else is written
-by mrk's scripts, which Dipstick runs. The update check is its one network
+any menu bar item. The windows remember no frame. Apart from that, the
+files Dipstick writes itself are `config/dock.txt` and, for the Homebrew
+window's own edits, the Brewfile; everything else is written by mrk's
+scripts and `brew`, which Dipstick runs. The update check is its one network
 request.
 
 ## Install
@@ -305,9 +364,10 @@ build/Dipstick.app/Contents/MacOS/Dipstick --snapshot /tmp/dipstick-shots
 
 Dipstick runs one refresh, opens the window under its icon as a click does,
 and saves it as `1-status.png`. Then it opens mrk Settings, loads each pane
-against the real checkout, and saves `2-preferences.png` to `7-commands.png`. Last,
-it runs `make help` in the console, which lists mrk's Make targets and changes
-nothing, saves `8-console.png`, and quits. It runs only the read-only check
+against the real checkout, and saves `2-preferences.png` to `7-commands.png`.
+Then it opens the Homebrew window on the Brewfile and saves `8-homebrew.png`.
+Last, it runs `make help` in the console, which lists mrk's Make targets and
+changes nothing, saves `9-console.png`, and quits. It runs only the read-only check
 modes. The images are of the windows themselves, and Dipstick prints their
 sizes in points. The console's screen is Phosphor Green, whatever
 `consoleStyle` says, and Dipstick puts back any key the run wrote in its
@@ -343,8 +403,7 @@ entitlement, or the bundle lacks `NSAppleEventsUsageDescription`. An ad hoc
 build from `build.sh` has no hardened runtime, so it cannot show this fault.
 
 `tools/dmg/` and `scripts/check-shared.sh` are shared verbatim with the sibling
-apps, and `Sources/Dipstick/MrkText.swift` and `ShellEnvironment.swift` with
-Barkeep, and `release.sh` stops when they differ. Change them in every
+apps, and `release.sh` stops when they differ. Change them in every
 repository at once.
 
 ## License

@@ -14,7 +14,7 @@ struct CommandsPane: View {
         VStack(spacing: 0) {
             PaneNote(text: "mrk-menu's commands, from mrk-menu --json. Each runs exactly as shown, in the mrk checkout, "
                      + "in Dipstick's console, after it asks. "
-                     + "Unlike a fix, a command here never opens a pane or Barkeep instead. "
+                     + "Unlike a fix, a command here never opens a pane or the Homebrew window instead. "
                      + "Pin the ones you run often: they show at the top here, and in the menu bar's Commands menu.")
             Divider()
             PhaseView(phase: commands.phase, retry: { await commands.load() }) {

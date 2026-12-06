@@ -1,17 +1,22 @@
 import Foundation
 
-// mrk Settings, Dipstick's window, is a window over mrk's own scripts. It
-// reads the lists in config/ and asks the scripts' check modes what they
-// find, and every decision goes back through a script's own flag:
-// sync-login-items --add, --remove and --ignore, defaults.sh --skip,
-// --unskip, --key and --revert, and default-apps --snapshot. The one file it writes itself is
-// config/dock.txt, the plain list dock-setup reads, as Barkeep writes
-// tools/picker/descriptions.tsv. What changes the Mac (make defaults, make
-// dock, default-apps --apply) or commits and pushes (make snapshot-prefs) runs in Dipstick's
+// mrk Settings and the Homebrew window, Dipstick's windows, are windows over
+// mrk's own scripts. They read the lists in config/ and the Brewfile, and ask
+// the scripts' check modes what they find, and every decision goes back
+// through a script's own flag: sync-login-items --add, --remove and --ignore,
+// defaults.sh --skip, --unskip, --key and --revert, default-apps --snapshot,
+// and sync --add, --ignore and --prune. Two files Dipstick writes itself:
+// config/dock.txt, the plain list dock-setup reads, and the Brewfile, for the
+// edits sync has no option for (moving an entry, a section's name, removing
+// an installed package), each followed by check-picker-desc --fix. What
+// changes the Mac (make defaults, make dock, default-apps --apply, brew) or
+// commits and pushes (make snapshot-prefs, sync --push) runs in Dipstick's
 // console, on a terminal of its own, with its own prompts and output in view.
-// Dipstick never commits by itself: mrk-push and pushall do that, with their
-// secret scan and gates, and the Unrecorded panel shows what is waiting.
-// This was Gearbox, a window app of its own, until Dipstick took it in.
+// Dipstick commits nothing itself: sync --push, which the Homebrew window's
+// Commit and Push setting passes, commits with sync's own gates, and
+// otherwise mrk-push and pushall do it, with their secret scan, while the
+// Unrecorded panel shows what is waiting. mrk Settings was Gearbox, and the
+// Homebrew window Barkeep, each an app of its own until Dipstick took it in.
 
 /// An mrk checkout: ~/mrk, or the one MRK_ROOT names, as mrk-status reads it.
 struct MrkCheckout: Equatable, Sendable {
@@ -86,6 +91,22 @@ enum MrkCommand: Equatable, Sendable {
     /// Record in config/default-apps.tsv each type given to an app by hand,
     /// from Launch Services' choices. It commits nothing.
     case defaultAppsSnapshot
+    /// The Brewfile's drift: each installed package sync would add, with the
+    /// section it files a cask under, and each entry it would prune, with the
+    /// descriptions the table holds.
+    case syncCheck
+    /// Add a package to the Brewfile and its description to the table. A
+    /// formula needs the section it goes in. With `push`, sync commits both
+    /// and pushes that commit when it is the one commit origin lacks.
+    case syncAdd(name: String, kind: PackageKind, section: String?, push: Bool)
+    /// Add a package's name to ~/.mrk/sync-ignore.
+    case syncIgnore(name: String, kind: PackageKind)
+    /// Delete the Brewfile entry of a package that is not installed, and its
+    /// description; with `push`, commit and push as for an add.
+    case syncPrune(name: String, kind: PackageKind, push: Bool)
+    /// Describe each package the table lacks and delete each description no
+    /// entry uses: after an edit Dipstick made to the Brewfile itself.
+    case pickerDescFix
 
     var script: String {
         switch self {
@@ -96,6 +117,8 @@ enum MrkCommand: Equatable, Sendable {
         case .dockCheck: return "scripts/dock-setup"
         case .menuList: return "bin/mrk-menu"
         case .defaultAppsCheck, .defaultAppsSnapshot: return "scripts/default-apps"
+        case .syncCheck, .syncAdd, .syncIgnore, .syncPrune: return "scripts/sync"
+        case .pickerDescFix: return "scripts/check-picker-desc"
         }
     }
 
@@ -114,6 +137,30 @@ enum MrkCommand: Equatable, Sendable {
         case .menuList: return ["--json"]
         case .defaultAppsCheck: return ["--check"]
         case .defaultAppsSnapshot: return ["--snapshot"]
+        case .syncCheck: return ["--check", "--details"]
+        case .syncAdd(let name, let kind, let section, let push):
+            var args = ["--add", name, Self.kindFlag(kind)]
+            if kind == .formula, let section { args += ["--section", "## \(section)"] }
+            return args + (push ? ["--push"] : [])
+        case .syncIgnore(let name, let kind): return ["--ignore", name, Self.kindFlag(kind)]
+        case .syncPrune(let name, let kind, let push):
+            return ["--prune", name, Self.kindFlag(kind)] + (push ? ["--push"] : [])
+        case .pickerDescFix: return ["--fix"]
+        }
+    }
+
+    /// sync's kind, always given, so a name that is both a formula and a cask
+    /// is never left to sync to refuse.
+    private static func kindFlag(_ kind: PackageKind) -> String {
+        kind == .cask ? "--cask" : "--formula"
+    }
+
+    /// Whether the command rewrites the Brewfile. The Homebrew window holds
+    /// its own writes back while one runs, so neither undoes the other.
+    var writesBrewfile: Bool {
+        switch self {
+        case .syncAdd, .syncPrune: return true
+        default: return false
         }
     }
 
@@ -145,6 +192,10 @@ enum MrkCommand: Equatable, Sendable {
         case .loginItemsAdd(let name): return decision("--add", name)
         case .loginItemsIgnore(let name): return decision("--ignore", name)
         case .loginItemsRemove(let name): return decision("--remove", name)
+        // sync takes no OPTION=NAME form, and no Homebrew name starts with a
+        // dash; its options are the arguments that start with one.
+        case .syncCheck, .syncAdd, .syncIgnore, .syncPrune, .pickerDescFix:
+            return arguments.filter { $0.hasPrefix("-") }.map { ($0, false) }
         }
     }
 
@@ -153,9 +204,22 @@ enum MrkCommand: Equatable, Sendable {
         "$ " + ([script] + arguments.map { $0.contains(" ") ? "\"\($0)\"" : $0 }).joined(separator: " ")
     }
 
+    /// The command as zsh runs it in the console, in the checkout: each
+    /// argument quoted as the shell needs it.
+    var shellLine: String {
+        ([script] + arguments).map(ShellQuote.quote).joined(separator: " ")
+    }
+
     /// snapshot-prefs --check exports every app into a scratch clone, about
-    /// 4 s on this Mac; the others answer in under a second.
-    var timeout: Duration { self == .prefsCheck ? .seconds(180) : .seconds(60) }
+    /// 4 s on this Mac. sync asks brew what is installed, and a decision can
+    /// wait 30 s for another run's lock; the others answer in under a second.
+    var timeout: Duration {
+        switch self {
+        case .prefsCheck: return .seconds(180)
+        case .syncCheck, .syncAdd, .syncIgnore, .syncPrune, .pickerDescFix: return .seconds(300)
+        default: return .seconds(60)
+        }
+    }
 }
 
 /// What a pane runs in Dipstick's console, on a terminal: the commands that

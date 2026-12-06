@@ -29,7 +29,7 @@ struct SettingsView: View {
                     Text(model.checkout.root.path)
                         .font(.caption.monospaced())
                         .lineLimit(1).truncationMode(.middle)
-                    Text("Dipstick \(appVersion) never commits. mrk-push does.")
+                    Text("Dipstick \(appVersion) commits only with sync --push, for Commit and Push.")
                         .font(.caption)
                 }
                 .foregroundStyle(.secondary)
@@ -65,11 +65,13 @@ struct SettingsView: View {
     }
 }
 
-/// Over the pane while the console runs a command: what it is, and a way
-/// back to it.
-private struct ConsoleBusyBanner: View {
+/// Over the pane, or the Homebrew window, while the console runs a command:
+/// what it is, and a way back to it.
+struct ConsoleBusyBanner: View {
     let session: ConsoleSession
     let status: StatusModel
+    /// What waits for it, as the banner says it.
+    var note = "The panes wait for it."
 
     var body: some View {
         HStack(spacing: 8) {
@@ -79,7 +81,7 @@ private struct ConsoleBusyBanner: View {
                 .font(.callout.monospaced())
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Text("is running in the console. The panes wait for it.")
+            Text("is running in the console. \(note)")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)

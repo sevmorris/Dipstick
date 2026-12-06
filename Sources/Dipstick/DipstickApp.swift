@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-let appVersion = "0.16"
+let appVersion = "0.17"
 
 // MARK: - Launch
 
@@ -144,6 +144,8 @@ struct DipstickApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("mrk Settings…") { appDelegate.model.openSettings() }
                     .keyboardShortcut(",", modifiers: .command)
+                Button("Homebrew…") { appDelegate.model.openHomebrew() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .toolbar) {

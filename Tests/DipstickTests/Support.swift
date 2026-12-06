@@ -99,6 +99,54 @@ final class StubMrk {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     }
 
+    /// Gives the checkout what the Homebrew window reads and runs: a
+    /// Brewfile, the description table, and stubs of scripts/sync and
+    /// scripts/check-picker-desc, as Barkeep's tests had them. Each logs as a
+    /// script's stub does, with `stdin=tty` when it runs on the console's
+    /// terminal, and reads nothing from stdin, which on a terminal would
+    /// wait. sync answers --check with CHECK, appends a line to the
+    /// Brewfile for --add, refuses --ignore of "taken" as sync does, and
+    /// refuses --prune of "bad" with exit 2 and a hint after its ✗ line.
+    func homebrew(check: String = "") throws {
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("tools/picker"),
+                                                withIntermediateDirectories: true)
+        try write("Brewfile", "## Repo essentials\nbrew \"jq\"\n")
+        try write("tools/picker/descriptions.tsv", "# table\njq\tJSON processor\n")
+        try write("fixtures/sync-check.out", check)
+        let record = """
+        here="$(cd "$(dirname "$0")/.." && pwd)"
+        if [ -t 0 ]; then stdin=tty; else stdin=pipe; fi
+        { printf '%s' "scripts/${0##*/}"; printf ' [%s]' "$@"; printf ' cwd=%s stdin=%s\\n' "$PWD" "$stdin"; } >> "\(log.path)"
+        """
+        let sync = """
+        #!/bin/bash
+        \(record)
+        case "$1" in
+          --check)  echo "  ▸ Scanning installed Homebrew packages..." >&2
+                    cat "$here/fixtures/sync-check.out" ;;
+          --add)    printf 'brew "%s"\\n' "$2" >> "$here/Brewfile"
+                    echo "Added 1 entry to Brewfile." ;;
+          --ignore) if [ "$2" = taken ]; then echo "  ✗ taken is already in the Brewfile." >&2; exit 1; fi
+                    echo "  ▸ Added $2 to ~/.mrk/sync-ignore" >&2 ;;
+          --prune)  if [ "$2" = bad ]; then echo "  ✗ Not a package name: 'bad'." >&2
+                                            echo "    Run sync --help for the options." >&2; exit 2; fi ;;
+        esac
+        """
+        for (path, text) in [("scripts/sync", sync),
+                             ("scripts/check-picker-desc", "#!/bin/bash\n\(record)\necho 'check-picker-desc: OK'\n")] {
+            try write(path, text)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                                  ofItemAtPath: root.appendingPathComponent(path).path)
+        }
+    }
+
+    /// The runs of scripts/sync and scripts/check-picker-desc in the log,
+    /// without their directory.
+    var homebrewCalls: [String] {
+        calls.filter { $0.hasPrefix("scripts/sync") || $0.hasPrefix("scripts/check-picker-desc") }
+            .map { $0.replacingOccurrences(of: #" cwd=.*? stdin="#, with: " stdin=", options: .regularExpression) }
+    }
+
     /// The runs of scripts/mrk-contract in the log.
     var contractCalls: Int { calls.filter { $0.hasPrefix("scripts/mrk-contract") }.count }
 
@@ -161,17 +209,13 @@ final class StubMrk {
 
     /// A model over this checkout, with no window, no login shell asked, and
     /// mrk Settings' store in this folder.
-    /// No Barkeep, unless the test gives one, so a test never opens the real
-    /// one. A command of the Commands pane is cancelled, unless the test says
+    /// A command of the Commands pane is cancelled, unless the test says
     /// otherwise.
     @MainActor
-    func model(findBarkeep: @escaping @MainActor () -> URL? = { nil },
-               openInBarkeep: @escaping @MainActor (URL) -> Void = { _ in },
-               confirmCommand: @escaping StatusModel.CommandConfirmer = { _, _ in nil }) -> StatusModel {
+    func model(confirmCommand: @escaping StatusModel.CommandConfirmer = { _, _ in nil }) -> StatusModel {
         let env = ["PATH": "/usr/bin:/bin", "HOME": dir.path, "MRK_ROOT": root.path,
                    "DIPSTICK_MRK_STATUS": mrkStatus.path]
         return StatusModel(home: dir.path, opensWindows: false, environment: { env }, settingsStore: store(),
-                           findBarkeep: findBarkeep, openInBarkeep: openInBarkeep,
                            confirmCommand: confirmCommand)
     }
 }

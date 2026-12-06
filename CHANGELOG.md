@@ -6,8 +6,21 @@ Write a version's entry before releasing it, and put the same prose in `release-
 
 ## [Unreleased]
 
+**Added**
+- **The Homebrew window.** Barkeep is now part of Dipstick, as Gearbox became mrk Settings in 0.4. Open it with **Homebrew…** at the foot of the menu bar window, or with ⇧⌘B. It shows mrk's Brewfile, grouped by section, with each package's description, version, dependencies, examples and man page, and an **Untracked** list of what `sync --check --details` reports: the packages you installed that the Brewfile lacks, and the entries whose packages are not installed. Add, Ignore and Remove go through mrk's `sync`, as in Barkeep's mrk mode, and the window's own edits to the Brewfile are followed by `check-picker-desc --fix`. Install, Reinstall, Upgrade, Uninstall, Tap and Untap run `brew` in Dipstick's console, where a cask can ask for your password, and the window reads everything again when the command exits.
+- **Commit and Push**, in the Homebrew window's toolbar, is Barkeep's Commit and Push Brewfile Changes setting. While it is on, each add and each prune runs `sync --push` in the console, so you see what sync commits and pushes. The first time, it takes the value Barkeep had.
+
+**Changed**
+- **The menu bar's fix for a package the Brewfile lacks opens the Homebrew window's Untracked list**, whether or not Barkeep is installed. Until now it opened Barkeep 1.17.0 or later when one was installed, and otherwise ran `make sync ARGS=--push` in the console.
+- The Homebrew window shows only the Brewfile of the mrk checkout. To manage another Brewfile, or to use it on an Intel Mac, keep Barkeep 1.19.3, the last Barkeep.
+
 **Developer**
+- `--snapshot` writes `8-homebrew.png`, and the console moves to `9-console.png`.
+- `MrkText.swift` and `ShellEnvironment.swift` are no longer shared verbatim with Barkeep.
 - **The self-updater's disk image tests skip when hdiutil cannot mount the image**, as they already did when it could not build one. On macOS 27, hdiutil sometimes stalls while it mounts an image (once for ten minutes on a local run). On GitHub's macOS 27 runner, a mount that stalled reached its two-minute deadline and failed `testACopyPastItsDeadlineFailsStagingAndCleansUp` in DoublEnder and WaxOnWaxOff, because the mount's timeout looked like the copy's timeout that the test expects.
+
+**Updating**
+- From 0.8, **Update and Relaunch** installs this version in place.
 
 ## [0.16] — 2026-12-01
 
