@@ -187,6 +187,8 @@ final class HomebrewModelTests: XCTestCase {
         XCTAssertEqual(homebrew.brewfile.allEntries.map(\.name), ["jq", "zq"])
         XCTAssertEqual(stub.statusCalls, ["--json"])
         XCTAssertNil(homebrew.alertMessage)
+        XCTAssertTrue(model.consoleInHomebrew, "on the window's own screen")
+        XCTAssertTrue(homebrew.showsConsole)
     }
 
     /// Commit and Push off: the add runs through the runner, without --push,
@@ -320,6 +322,60 @@ final class HomebrewModelTests: XCTestCase {
         model.console?.stop()
         _ = await running.value
         XCTAssertNil(homebrew.brewfile.writeGuard?())
+    }
+
+    /// What the window runs is on its own screen, which opens for it; what
+    /// anything else runs has the console's window, and the screen's last run
+    /// gives way to it.
+    func testOnlyTheWindowsRunsAreOnItsScreen() async throws {
+        let stub = try StubMrk()
+        try stub.homebrew()
+        try stub.write("Makefile", "pull:\n\t@echo pulled\n")
+        let (model, homebrew) = await homebrew(stub)
+        XCTAssertFalse(homebrew.showsConsole)
+
+        await model.runInConsole("make pull", inHomebrew: true)
+        XCTAssertTrue(model.consoleInHomebrew)
+        XCTAssertTrue(homebrew.showsConsole)
+        XCTAssertEqual(model.console?.state, .exited(0))
+
+        homebrew.showsConsole = false
+        await model.runInConsole("make pull")
+        XCTAssertFalse(model.consoleInHomebrew)
+        XCTAssertFalse(homebrew.showsConsole, "a run elsewhere leaves the screen as it was")
+        XCTAssertEqual(model.console?.state, .exited(0))
+
+        model.closeConsole()
+        XCTAssertNil(model.console)
+        XCTAssertFalse(model.consoleInHomebrew)
+    }
+
+    /// While the window's run goes on, asking for the console shows the
+    /// window's screen again, and a second command waits.
+    func testShowingTheConsoleShowsTheWindowsScreen() async throws {
+        let stub = try StubMrk()
+        try stub.homebrew()
+        try stub.write("Makefile", "update:\n\t@sleep 30\npull:\n\t@echo pulled\n")
+        let (model, homebrew) = await homebrew(stub)
+
+        let running = Task { await model.runInConsole("make update", inHomebrew: true) }
+        while model.console?.state != .running { try await Task.sleep(for: .milliseconds(20)) }
+        let session = try XCTUnwrap(model.console)
+        homebrew.showsConsole = false
+
+        let second = await model.runInConsole("make pull")
+        XCTAssertNil(second)
+        XCTAssertTrue(model.console === session)
+        XCTAssertTrue(homebrew.showsConsole)
+        homebrew.showsConsole = false
+        model.showConsole()
+        XCTAssertTrue(homebrew.showsConsole)
+        model.closeConsole()
+        XCTAssertTrue(model.console === session, "not while it runs")
+
+        session.stop()
+        _ = await running.value
+        XCTAssertTrue(model.consoleInHomebrew)
     }
 
     /// A command that exits in the console reads the window again.

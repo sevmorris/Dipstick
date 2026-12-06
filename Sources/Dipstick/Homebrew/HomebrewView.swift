@@ -9,13 +9,22 @@ struct HomebrewView: View {
 
     @State private var showInspector = true
     @State private var columnVisibility = NavigationSplitViewVisibility.all
+    /// The screen's height, while it shows. Not kept: the window remembers
+    /// nothing in the app's defaults.
+    @State private var consoleHeight: CGFloat = 280
+
+    /// The run on the window's own screen: a command the window started.
+    private var homebrewSession: ConsoleSession? {
+        status.consoleInHomebrew ? status.console : nil
+    }
 
     private var brewfileVM: BrewfileViewModel { homebrew.brewfile }
     private var untrackedVM: UntrackedViewModel { homebrew.untracked }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let console = status.console, console.isRunning {
+            // A command started elsewhere runs in the console's window.
+            if let console = status.console, console.isRunning, !status.consoleInHomebrew {
                 ConsoleBusyBanner(session: console, status: status,
                                   note: "The Homebrew window waits for it.")
                 Divider()
@@ -24,7 +33,14 @@ struct HomebrewView: View {
                 ContentUnavailableView("No mrk checkout", systemImage: "folder.badge.questionmark",
                                        description: Text(problem))
             } else {
-                mainWindow
+                GeometryReader { geometry in
+                    VStack(spacing: 0) {
+                        mainWindow
+                        if let session = homebrewSession, homebrew.showsConsole {
+                            consoleScreen(session, height: geometry.size.height)
+                        }
+                    }
+                }
             }
         }
         .onChange(of: brewfileVM.error) { _, message in
@@ -60,6 +76,16 @@ struct HomebrewView: View {
     }
 
     // MARK: - Main layout
+
+    /// The screen below the lists, at least 200 pt tall, and never so tall
+    /// that the lists get less than 320.
+    @ViewBuilder
+    private func consoleScreen(_ session: ConsoleSession, height available: CGFloat) -> some View {
+        let range: ClosedRange<CGFloat> = 200...max(200, available - 320)
+        HomebrewConsoleDivider(height: $consoleHeight, range: range)
+        HomebrewConsoleView(session: session, hide: { homebrew.showsConsole = false })
+            .frame(height: min(max(consoleHeight, range.lowerBound), range.upperBound))
+    }
 
     private var mainWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -149,6 +175,17 @@ struct HomebrewView: View {
             }
             .disabled(homebrew.isBusy)
             .help("Read the Brewfile and sync's drift again")
+        }
+
+        if homebrewSession != nil {
+            ToolbarItem(placement: .automatic) {
+                Toggle(isOn: $homebrew.showsConsole) {
+                    Label("Console", systemImage: "terminal")
+                }
+                .toggleStyle(.button)
+                .help(homebrew.showsConsole ? "Hide the screen"
+                                            : "Show the screen, with the last command the window ran")
+            }
         }
 
         ToolbarItem(placement: .automatic) {

@@ -188,6 +188,18 @@ of copying them:
   a cask can ask for your password. While the console runs, the window waits;
   when the command exits, the window reads the Brewfile and sync again.
 
+**The window's screen.** What the Homebrew window runs in the console, `brew`
+and `sync --push`, shows on a phosphor screen below its lists, where Barkeep
+showed its log, not in a console window. It is the console's own screen: type
+there to answer a password prompt or sync's questions, and Stop sends ⌃C, then
+SIGTERM, then SIGKILL. The screen opens when a command starts and stays after
+it exits, so you can read what it printed; **Hide**, or **Console** in the
+toolbar, hides it, and **Console** brings back the last run. Drag the line
+above it to make it taller or shorter. While a command runs there, the window
+does not close and Dipstick does not quit. A command started anywhere else
+runs in the console's window, as before, and the window's screen gives way to
+it.
+
 **Commit and Push**, in the toolbar, is on at first. With it, each add and
 each prune runs `sync --push` in the console, so you see what it commits and
 anything it asks: sync commits the Brewfile and the description table, and
@@ -209,7 +221,8 @@ script refuses, the alert shows the line it marks ✗.
 Every command Dipstick runs for you runs in its console: a window with a
 phosphor screen like Magic Backup Machine's, over a terminal of Dipstick's
 own. The fixes of the menu bar window, its Commands menu and the commands of
-the panes use the same console, one command at a time. Dipstick runs the command with zsh
+the panes use the same console, one command at a time. The Homebrew window
+shows its own commands on a screen of its own, below its lists (above). Dipstick runs the command with zsh
 in the checkout, with the login shell's environment and `MRK_ROOT`. You type in
 the console to answer what the command asks, such as `mrk-push`'s commit
 message, snapshot-prefs's secret scan or `sudo`'s password, and press Return.
@@ -365,7 +378,8 @@ build/Dipstick.app/Contents/MacOS/Dipstick --snapshot /tmp/dipstick-shots
 Dipstick runs one refresh, opens the window under its icon as a click does,
 and saves it as `1-status.png`. Then it opens mrk Settings, loads each pane
 against the real checkout, and saves `2-preferences.png` to `7-commands.png`.
-Then it opens the Homebrew window on the Brewfile and saves `8-homebrew.png`.
+Then it opens the Homebrew window on the Brewfile, runs `brew --version` on
+its screen, and saves `8-homebrew.png`.
 Last, it runs `make help` in the console, which lists mrk's Make targets and
 changes nothing, saves `9-console.png`, and quits. It runs only the read-only check
 modes. The images are of the windows themselves, and Dipstick prints their
