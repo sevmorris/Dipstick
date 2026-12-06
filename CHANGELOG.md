@@ -4,7 +4,7 @@ All notable changes to Dipstick are documented here. Every released version has 
 
 Write a version's entry before releasing it, and put the same prose in `release-notes/v<version>.md`: `release.sh` publishes that file as the release's notes, and stops before building anything when it is absent.
 
-## [Unreleased]
+## [0.18] — 2026-12-06
 
 **Added**
 - **The Homebrew window has the console's screen below its lists**, where Barkeep showed its log. What the window runs in the console, `brew` and `sync --push`, shows there instead of in a console window: the same phosphor screen and terminal, where you type a cask's password or answer sync, with Stop, the run's state and the screen colour above it. It opens when a command starts and stays after it exits; **Hide**, or **Console** in the toolbar, hides it, and **Console** brings back the last run. Drag the line above it to change its height. While a command runs there, the window does not close and Dipstick does not quit. Commands started anywhere else still run in the console's window.
