@@ -4,7 +4,7 @@ All notable changes to Dipstick are documented here. Every released version has 
 
 Write a version's entry before releasing it, and put the same prose in `release-notes/v<version>.md`: `release.sh` publishes that file as the release's notes, and stops before building anything when it is absent.
 
-## [Unreleased]
+## [0.17] — 2026-12-06
 
 **Added**
 - **The Homebrew window.** Barkeep is now part of Dipstick, as Gearbox became mrk Settings in 0.4. Open it with **Homebrew…** at the foot of the menu bar window, or with ⇧⌘B. It shows mrk's Brewfile, grouped by section, with each package's description, version, dependencies, examples and man page, and an **Untracked** list of what `sync --check --details` reports: the packages you installed that the Brewfile lacks, and the entries whose packages are not installed. Add, Ignore and Remove go through mrk's `sync`, as in Barkeep's mrk mode, and the window's own edits to the Brewfile are followed by `check-picker-desc --fix`. Install, Reinstall, Upgrade, Uninstall, Tap and Untap run `brew` in Dipstick's console, where a cask can ask for your password, and the window reads everything again when the command exits.
