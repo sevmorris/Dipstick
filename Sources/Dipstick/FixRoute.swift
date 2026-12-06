@@ -37,6 +37,15 @@ struct FixRoute: Equatable, Sendable {
         }
     }
 
+    /// Whether the Homebrew window makes COMMAND's fix: `make sync`, by its
+    /// Make target, the fix for a package the Brewfile lacks. Its Untracked
+    /// list adds, adopts or ignores each package with sync, where the fix
+    /// starts sync's full-screen picker. Barkeep's Untracked list made it,
+    /// from Dipstick 0.7 to 0.16, when Barkeep was installed.
+    static func opensHomebrew(_ command: String) -> Bool {
+        makeTarget(of: command) == "sync"
+    }
+
     /// The Make target `command` runs, or nil when it is not `make`. make's
     /// target is its first word that is neither an option nor a variable:
     /// `make sync ARGS=-c`.

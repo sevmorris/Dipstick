@@ -1,8 +1,3 @@
-// Shared verbatim across the sibling app repos (Dipstick, Barkeep). Keep the
-// copies byte-identical: scripts/check-shared.sh compares them and a release
-// preflight fails when they drift. Anything one app needs on its own belongs
-// in that app's files, not here.
-
 import Foundation
 
 /// The environment a new terminal window has, which is what mrk's scripts
@@ -15,8 +10,9 @@ import Foundation
 /// missing from the app's. So the app asks an interactive login zsh what it
 /// sets up from ~/.zprofile and ~/.zshrc, and runs mrk's scripts with that.
 ///
-/// Each app asks with its own process runner, in a `capture` of its own
-/// beside that runner; what is here is the part that does not run anything.
+/// Dipstick asks with Subprocess, in the `capture` beside it; what is here is
+/// the part that does not run anything. Barkeep kept a byte-identical copy of
+/// this file until Dipstick took it in.
 enum ShellEnvironment {
     static let startMarker = "__MRK_SHELL_ENV_START__"
     static let endMarker = "__MRK_SHELL_ENV_END__"

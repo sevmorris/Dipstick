@@ -176,7 +176,7 @@ final class ConsoleModelTests: XCTestCase {
         XCTAssertTrue(model.console === session)
 
         session.stop()
-        await first.value
+        _ = await first.value
         // make deletes what it was making, then dies of the SIGINT itself.
         XCTAssertEqual(session.state, .exited(128 + SIGINT))
         XCTAssertEqual(session.stops, 1)

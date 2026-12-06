@@ -136,8 +136,8 @@ final class SettingsModel {
 
 /// mrk-menu's commands, from `mrk-menu --json`, for the Commands pane. The
 /// pane runs each one exactly as it is written, as mrk-menu does, and never
-/// opens a pane or Barkeep in its place as a fix does: a row does what its
-/// label says.
+/// opens a pane or the Homebrew window in its place as a fix does: a row does
+/// what its label says.
 ///
 /// A command can be pinned: the pane shows it again at the top, and the menu
 /// bar's Commands menu lists it. A pin is the command's name alone, looked up

@@ -1,8 +1,3 @@
-// Shared verbatim across the sibling app repos (Dipstick, Barkeep). Keep the
-// copies byte-identical: scripts/check-shared.sh compares them and a release
-// preflight fails when they drift. Anything one app needs on its own belongs
-// in that app's files, not here.
-
 import Foundation
 
 /// The rules mrk's lists share, as BIN-1 documents them.
@@ -14,7 +9,9 @@ import Foundation
 /// that has a fixed set of them; it never removes or reorders a field. So a
 /// reader takes a line with at least the fields it knows, and passes over a
 /// line whose word it does not know. mrk keeps the contract as data in
-/// tests/fixtures/check-lines.json, and each app's tests read a copy.
+/// tests/fixtures/check-lines.json, and Dipstick's tests read a copy.
+///
+/// Barkeep kept a byte-identical copy of this file until Dipstick took it in.
 ///
 /// Everything here works by Unicode scalar, not by Character. As Characters,
 /// a carriage return and the newline after it are one, and so are an escape

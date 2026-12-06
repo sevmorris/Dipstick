@@ -2,8 +2,8 @@ import Foundation
 
 /// config/dock.txt, the Dock dock-setup builds, left to right.
 ///
-/// Writing the plain list is the interface, as Barkeep writes the picker
-/// descriptions: one path on each line, a full path or one that starts with
+/// Writing the plain list is the interface, as the Homebrew window writes the
+/// Brewfile: one path on each line, a full path or one that starts with
 /// ~/, and a path that ends in .app is an app. Dipstick keeps every comment.
 /// The comments above the first item are the file's header and stay at the
 /// top; a comment or an empty line among the items belongs to the item after

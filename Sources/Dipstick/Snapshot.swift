@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 /// `Dipstick --snapshot <directory>`: one refresh, the menu bar window drawn
-/// into a PNG, then each pane of mrk Settings, then the console, each into a
-/// PNG of its own in the directory, and quit. It runs the path a click runs —
-/// the shell's environment, mrk-status, each pane's real check against the
-/// checkout — so it checks every window without a click, and it makes the
-/// README's pictures.
+/// into a PNG, then each pane of mrk Settings, then the Homebrew window, then
+/// the console, each into a PNG of its own in the directory, and quit. It
+/// runs the path a click runs — the shell's environment, mrk-status, each
+/// pane's real check against the checkout — so it checks every window
+/// without a click, and it makes the README's pictures.
 enum Snapshot {
     static func directory(in arguments: [String]) -> String? {
         guard let flag = arguments.firstIndex(of: "--snapshot"),
@@ -20,7 +20,9 @@ enum Snapshot {
         "\((Pane.allCases.firstIndex(of: pane) ?? 0) + 2)-\(pane.rawValue).png"
     }
 
-    static var consoleFileName: String { "\(Pane.allCases.count + 2)-console.png" }
+    static var homebrewFileName: String { "\(Pane.allCases.count + 2)-homebrew.png" }
+
+    static var consoleFileName: String { "\(Pane.allCases.count + 3)-console.png" }
 
     /// What the snapshot's console runs: mrk's list of its Make targets, which
     /// reads the Makefile and changes nothing.
@@ -93,8 +95,9 @@ enum Snapshot {
         say("wrote \(path), \(Int(size.width))×\(Int(size.height)) pt")
         window.close()
         let panes = await writeSettings(model: model, to: dir)
+        let homebrew = await writeHomebrew(model: model, to: dir.appendingPathComponent(homebrewFileName))
         let console = await writeConsole(model: model, to: dir.appendingPathComponent(consoleFileName).path)
-        return panes && console
+        return panes && homebrew && console
     }
 
     /// Each pane of mrk Settings in turn, loaded as the window loads it.
@@ -130,6 +133,34 @@ enum Snapshot {
         }
         model.closeSettings()
         return ok
+    }
+
+    /// The Homebrew window, on its Brewfile, once it has read the Brewfile
+    /// and sync's drift.
+    @MainActor
+    private static func writeHomebrew(model: StatusModel, to url: URL) async -> Bool {
+        let opened = model.openHomebrew(.brewfile)
+        var shown: NSWindow?
+        for _ in 0..<50 {
+            if let window = model.homebrewWindowForSnapshot, window.isVisible {
+                shown = window
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let window = shown else {
+            say("the Homebrew window did not open")
+            return false
+        }
+        await opened.value
+        clearAutosave(in: window.contentView)
+        window.setContentSize(NSSize(width: 1120, height: 720))
+        await settle(window)
+        let drawn = capture(window, to: url)
+        say(drawn ? "wrote \(url.path), \(Int(window.frame.width))×\(Int(window.frame.height)) pt"
+                  : "could not draw the Homebrew window")
+        model.closeHomebrew()
+        return drawn
     }
 
     /// A split view with an autosave name keeps its widths in the app's real

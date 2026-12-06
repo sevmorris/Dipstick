@@ -14,6 +14,10 @@ final class ContractTests: XCTestCase {
         .loginItemsAdd("A"), .loginItemsIgnore("A"), .loginItemsRemove("A"),
         .loginItemsAdd("-A"), .loginItemsIgnore("-A"), .loginItemsRemove("-A"), .dockCheck,
         .defaultAppsCheck, .defaultAppsSnapshot,
+        .syncCheck, .syncAdd(name: "zq", kind: .formula, section: "Repo essentials", push: true),
+        .syncAdd(name: "zq", kind: .cask, section: nil, push: false), .syncIgnore(name: "zq", kind: .cask),
+        .syncPrune(name: "zq", kind: .formula, push: true), .syncPrune(name: "zq", kind: .cask, push: false),
+        .pickerDescFix,
     ]
 
     /// A contract with each script Dipstick runs, and the options given. A

@@ -159,7 +159,7 @@ final class SettingsHostTests: XCTestCase {
         XCTAssertTrue(model.console === session, "the pane's command waits")
 
         session.stop()
-        await first.value
+        _ = await first.value
         XCTAssertFalse(model.isBusy)
 
         await settings.runInConsole(.applyDock)
