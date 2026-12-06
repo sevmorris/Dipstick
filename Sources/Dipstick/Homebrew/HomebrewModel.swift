@@ -15,7 +15,9 @@ import Observation
 ///   the commit, the push and anything sync asks are on screen.
 /// - brew itself (install, upgrade, uninstall, tap) runs in the console,
 ///   where a cask can ask for a password.
-/// While the console runs, the window waits, as mrk Settings' panes do.
+/// What the window runs in the console shows on the window's own screen,
+/// below its lists, not in a console window. While the console runs, the
+/// window waits, as mrk Settings' panes do.
 @Observable @MainActor
 final class HomebrewModel {
     enum Tab: String, Hashable, Sendable {
@@ -45,6 +47,10 @@ final class HomebrewModel {
     private(set) var checkError: String?
     /// What the window's alert says: what sync refused, or what failed.
     var alertMessage: String?
+    /// Whether the window's screen shows, below the lists: it opens for each
+    /// command the window runs in the console, and stays after the command
+    /// exits, until it is hidden.
+    var showsConsole = false
 
     /// Commit and Push Brewfile Changes, on until it is turned off. With it,
     /// an add and a prune pass --push to sync, when the checkout's sync takes
@@ -212,7 +218,7 @@ final class HomebrewModel {
             }
         }
         await settle()
-        await host?.runInConsole(Self.consoleLine(commands))
+        await host?.runInConsole(Self.consoleLine(commands), inHomebrew: true)
     }
 
     /// Remove from Brewfile: an entry whose package is not installed is
@@ -254,7 +260,7 @@ final class HomebrewModel {
         guard !isBusy, !commands.isEmpty, let host else { return nil }
         await settle()
         let line = commands.map { ShellQuote.line(["brew"] + $0) }.joined(separator: "; ")
-        return await host.runInConsole(line)
+        return await host.runInConsole(line, inHomebrew: true)
     }
 
     /// Adopt: try --adopt first; when the versions differ, install with
@@ -264,7 +270,7 @@ final class HomebrewModel {
         await settle()
         let adopt = ShellQuote.line(["brew", "install", "--adopt", "--cask", name])
         let force = ShellQuote.line(["brew", "install", "--force", "--cask", name])
-        await host.runInConsole("\(adopt) || \(force)")
+        await host.runInConsole("\(adopt) || \(force)", inHomebrew: true)
     }
 
     nonisolated static func uninstallArguments(name: String, kind: PackageKind) -> [String] {

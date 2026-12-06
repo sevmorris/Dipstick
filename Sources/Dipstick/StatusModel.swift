@@ -18,6 +18,9 @@ final class StatusModel {
     private(set) var availableUpdate: AvailableUpdate?
     /// The command in the console, running or exited, until its window closes.
     private(set) var console: ConsoleSession?
+    /// Whether `console` runs on the Homebrew window's screen rather than in
+    /// a console window of its own: a command that window started.
+    private(set) var consoleInHomebrew = false
     /// mrk Settings' model: made the first time the window opens, and kept,
     /// so each pane keeps what it read.
     private(set) var settings: SettingsModel?
@@ -271,8 +274,13 @@ final class StatusModel {
     /// while one runs, this brings it to the front instead. One that has
     /// exited gives way. Returns the command's exit status, or nil when it
     /// did not run or did not exit.
+    ///
+    /// `inHomebrew`: the Homebrew window started it, and shows it on its own
+    /// screen, below its lists, with no console window. A run is on one
+    /// screen only, since the terminal is as many characters as the screen
+    /// showing it holds.
     @discardableResult
-    func runInConsole(_ command: String, pane: Pane? = nil) async -> Int32? {
+    func runInConsole(_ command: String, pane: Pane? = nil, inHomebrew: Bool = false) async -> Int32? {
         if isConsoleRunning {
             showConsole()
             return nil
@@ -280,8 +288,19 @@ final class StatusModel {
         closeConsole()
         let session = ConsoleSession(command: command, pane: pane)
         console = session
+        consoleInHomebrew = inHomebrew
         var window: ConsoleWindowController?
-        if opensWindows {
+        if inHomebrew {
+            homebrew?.showsConsole = true
+            if opensWindows, let homebrew {
+                showHomebrewWindow(homebrew)
+                // As for the console's window: the screen says its size once
+                // SwiftUI has drawn it, so the command starts at that size.
+                await Task.yield()
+                homebrewWindow?.window?.layoutIfNeeded()
+                await Task.yield()
+            }
+        } else if opensWindows {
             window = ConsoleWindowController(
                 session: session,
                 close: { [weak self] in self?.closeConsole() },
@@ -319,9 +338,15 @@ final class StatusModel {
         Task { await refreshAfterFix() }
     }
 
-    /// Brings the console's window to the front.
+    /// Brings the console's window to the front, or the Homebrew window,
+    /// with its screen showing, for a run there.
     func showConsole() {
-        consoleWindow?.show()
+        if consoleInHomebrew, let homebrew {
+            homebrew.showsConsole = true
+            if opensWindows { showHomebrewWindow(homebrew) }
+        } else {
+            consoleWindow?.show()
+        }
     }
 
     /// Closes the console once its command has exited.
@@ -330,6 +355,7 @@ final class StatusModel {
         let window = consoleWindow
         consoleWindow = nil
         self.console = nil
+        consoleInHomebrew = false
         window?.close()
         updateDockPresence()
     }
@@ -342,6 +368,7 @@ final class StatusModel {
         guard console === session else { return }
         consoleWindow = nil
         console = nil
+        consoleInHomebrew = false
         updateDockPresence()
     }
 
@@ -439,6 +466,9 @@ final class StatusModel {
     private func homebrewDidClose() {
         homebrewWindow = nil
         homebrew?.stopWatching()
+        // A run on its screen has exited, or the window would not have
+        // closed; its screen goes with the window.
+        if consoleInHomebrew { closeConsole() }
         updateDockPresence()
     }
 

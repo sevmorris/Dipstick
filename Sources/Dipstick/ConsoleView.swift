@@ -50,34 +50,11 @@ struct ConsoleWindowView: View {
                 .foregroundStyle(.secondary)
             Text(session.command)
                 .font(.headline.monospaced())
-            badge
+            ConsoleBadge(session: session)
             Spacer()
-            Menu {
-                Picker("Screen", selection: $styleRaw) {
-                    ForEach(PhosphorStyle.allCases) { style in
-                        Text(style.label).tag(style.rawValue)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } label: {
-                Image(systemName: "display")
-            }
-            .menuIndicator(.hidden)
-            .frame(width: 34)
-            .help("Screen colour")
+            ConsoleStyleMenu(styleRaw: $styleRaw)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-    }
-
-    @ViewBuilder private var badge: some View {
-        switch session.state {
-        case .starting, .running: Badge(text: "running", color: .blue)
-        case .exited(0): Badge(text: "done", color: .green)
-        case .exited(let status) where status > 128: Badge(text: "stopped", color: .orange)
-        case .exited(let status): Badge(text: "exited \(status)", color: .red)
-        case .failed: Badge(text: "did not start", color: .red)
-        }
     }
 
     private var footer: some View {
@@ -88,7 +65,7 @@ struct ConsoleWindowView: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if session.isRunning {
-                stopButton
+                ConsoleStopButton(session: session)
             } else {
                 Button("Done", action: close)
                     .keyboardShortcut(.defaultAction)
@@ -97,17 +74,6 @@ struct ConsoleWindowView: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
-    private var stopButton: some View {
-        let (title, help): (String, String) = switch session.stops {
-        case 0: ("Stop", "Send ⌃C, as a terminal does")
-        case 1: ("Stop Again", "Send SIGTERM")
-        default: ("Kill", "Send SIGKILL, which nothing can catch")
-        }
-        return Button(title) { session.stop() }
-            .keyboardShortcut(".", modifiers: .command)
-            .disabled(session.state != .running)
-            .help(help)
-    }
 
     private var note: String {
         let after = session.pane.map { "Dipstick reads the \($0.title) pane and runs mrk-status again." }
@@ -126,5 +92,61 @@ struct ConsoleWindowView: View {
         case .failed(let message):
             return message
         }
+    }
+}
+
+/// How a run stands: running, done, stopped, or its exit status. The
+/// console's window and the Homebrew window's screen both show it.
+struct ConsoleBadge: View {
+    let session: ConsoleSession
+
+    var body: some View {
+        switch session.state {
+        case .starting, .running: Badge(text: "running", color: .blue)
+        case .exited(0): Badge(text: "done", color: .green)
+        case .exited(let status) where status > 128: Badge(text: "stopped", color: .orange)
+        case .exited(let status): Badge(text: "exited \(status)", color: .red)
+        case .failed: Badge(text: "did not start", color: .red)
+        }
+    }
+}
+
+/// Stop, then Stop Again, then Kill: each press sends a harder signal.
+struct ConsoleStopButton: View {
+    let session: ConsoleSession
+
+    var body: some View {
+        let (title, help): (String, String) = switch session.stops {
+        case 0: ("Stop", "Send ⌃C, as a terminal does")
+        case 1: ("Stop Again", "Send SIGTERM")
+        default: ("Kill", "Send SIGKILL, which nothing can catch")
+        }
+        Button(title) { session.stop() }
+            .keyboardShortcut(".", modifiers: .command)
+            .disabled(session.state != .running)
+            .help(help)
+    }
+}
+
+/// The screen's colour, chosen while you watch it: one setting
+/// (`consoleStyle`) for every screen.
+struct ConsoleStyleMenu: View {
+    @Binding var styleRaw: String
+
+    var body: some View {
+        Menu {
+            Picker("Screen", selection: $styleRaw) {
+                ForEach(PhosphorStyle.allCases) { style in
+                    Text(style.label).tag(style.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: "display")
+        }
+        .menuIndicator(.hidden)
+        .frame(width: 34)
+        .help("Screen colour")
     }
 }

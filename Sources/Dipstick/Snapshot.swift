@@ -28,6 +28,10 @@ enum Snapshot {
     /// reads the Makefile and changes nothing.
     static let consoleCommand = "make help"
 
+    /// What the Homebrew window's screen runs in its picture: brew's version,
+    /// which changes nothing.
+    static let homebrewCommand = "brew --version"
+
     /// The app's real domain as it was before the status item was made: nil
     /// when there was none. AppKit writes the menu bar icon's position into
     /// it, and snapshot-prefs exports every io.github.sevmorris.* domain. So
@@ -136,7 +140,7 @@ enum Snapshot {
     }
 
     /// The Homebrew window, on its Brewfile, once it has read the Brewfile
-    /// and sync's drift.
+    /// and sync's drift, with `homebrewCommand` on its screen.
     @MainActor
     private static func writeHomebrew(model: StatusModel, to url: URL) async -> Bool {
         let opened = model.openHomebrew(.brewfile)
@@ -154,7 +158,8 @@ enum Snapshot {
         }
         await opened.value
         clearAutosave(in: window.contentView)
-        window.setContentSize(NSSize(width: 1120, height: 720))
+        window.setContentSize(NSSize(width: 1120, height: 860))
+        await model.runInConsole(homebrewCommand, inHomebrew: true)
         await settle(window)
         let drawn = capture(window, to: url)
         say(drawn ? "wrote \(url.path), \(Int(window.frame.width))×\(Int(window.frame.height)) pt"
