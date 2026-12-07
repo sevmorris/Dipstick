@@ -34,10 +34,7 @@ extension MrkCheckout {
     static func formulaSections(in nodes: [BrewfileNode]) -> [String] {
         var names: [String] = []
         for case .comment(let raw) in nodes {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("## ") else { continue }
-            let name = String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-            guard !name.isEmpty, name != "Taps", !name.hasPrefix("Casks"),
+            guard let name = BrewfileParser.sectionName(raw), name != "Taps", !name.hasPrefix("Casks"),
                   !names.contains(name) else { continue }
             names.append(name)
         }

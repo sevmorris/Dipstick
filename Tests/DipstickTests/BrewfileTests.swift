@@ -40,6 +40,7 @@ struct BrewfileParserTests {
         let entries = BrewfileParser.entries(from: nodes)
         #expect(entries.count == 1)
         #expect(entries[0].name == "git")
+        #expect(entries[0].section == BrewfileParser.unsectioned)
     }
 
     @Test("Ignores unknown lines")
@@ -50,13 +51,13 @@ struct BrewfileParserTests {
         #expect(entries.count == 1)
     }
 
-    @Test("Sections group entries under preceding comment headers")
+    @Test("Sections group entries under the ## line before them")
     func sectionGrouping() {
         let input = """
-        # Dev
+        ## Dev
         brew "git"
         brew "gh"
-        # Apps
+        ## Apps
         cask "firefox"
         """
         let sections = BrewfileParser.sections(from: BrewfileParser.parse(string: input))
@@ -96,9 +97,9 @@ struct BrewfileParserTests {
     @Test("Entries assigned to correct section when multiple sections exist")
     func entrySectionAssignment() {
         let input = """
-        # Core
+        ## Core
         brew "git"
-        # Apps
+        ## Apps
         cask "iterm2"
         """
         let entries = BrewfileParser.entries(from: BrewfileParser.parse(string: input))
@@ -117,24 +118,29 @@ struct BrewfileParserTests {
         #expect(firstIDs == secondIDs)
     }
 
-    @Test("commentBody trims leading # and surrounding whitespace")
-    func commentBody() {
-        #expect(BrewfileParser.commentBody("#  Apps  ") == "Apps")
-        #expect(BrewfileParser.commentBody("# Dev Tools") == "Dev Tools")
-        #expect(BrewfileParser.commentBody("not a comment") == "")
-        #expect(BrewfileParser.commentBody("#") == "")
+    @Test("A section is a ## line, as sync reads one, and nothing else")
+    func sectionName() {
+        #expect(BrewfileParser.sectionName("## Repo essentials") == "Repo essentials")
+        #expect(BrewfileParser.sectionName("##\tAudio") == "Audio")
+        #expect(BrewfileParser.sectionName("  ## Indented  ") == "Indented")
+        #expect(BrewfileParser.sectionName("# GNU coreutils.") == nil)
+        #expect(BrewfileParser.sectionName("### Sub") == nil)
+        #expect(BrewfileParser.sectionName("##Tight") == nil)
+        #expect(BrewfileParser.sectionName("##") == nil)
+        #expect(BrewfileParser.sectionName("##   ") == nil)
+        #expect(BrewfileParser.sectionName(#"brew "git""#) == nil)
     }
 
-    @Test("resection rederives entry.section from current comment headers")
+    @Test("resection rederives entry.section from the current ## lines")
     func resectionUpdatesEntries() {
         let input = """
-        # Old
+        ## Old
         brew "git"
         """
         var nodes = BrewfileParser.parse(string: input)
-        // Hand-mutate the comment line as a rename would
+        // Hand-mutate the ## line as a rename would
         for i in nodes.indices {
-            if case .comment = nodes[i] { nodes[i] = .comment("# New") }
+            if case .comment = nodes[i] { nodes[i] = .comment("## New") }
         }
         let resected = BrewfileParser.resection(nodes)
         #expect(BrewfileParser.entries(from: resected).first?.section == "New")
@@ -148,7 +154,7 @@ struct BrewfileViewModelSectionTests {
     @MainActor func renameSection() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Brewfile-rename-\(UUID().uuidString)")
-        let initial = "# Dev\nbrew \"git\"\n# Apps\ncask \"firefox\"\n"
+        let initial = "## Dev\nbrew \"git\"\n## Apps\ncask \"firefox\"\n"
         try initial.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -158,15 +164,15 @@ struct BrewfileViewModelSectionTests {
 
         #expect(vm.allEntries.first(where: { $0.name == "git" })?.section == "Tools")
         let written = try String(contentsOf: url, encoding: .utf8)
-        #expect(written.contains("# Tools"))
-        #expect(!written.contains("# Dev"))
+        #expect(written.contains("## Tools\n"))
+        #expect(!written.contains("Dev"))
     }
 
     @Test("move shifts entries to the target section")
     @MainActor func moveBetweenSections() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Brewfile-move-\(UUID().uuidString)")
-        let initial = "# Dev\nbrew \"git\"\n# Apps\ncask \"firefox\"\n"
+        let initial = "## Dev\nbrew \"git\"\n## Apps\ncask \"firefox\"\n"
         try initial.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -182,7 +188,7 @@ struct BrewfileViewModelSectionTests {
     @MainActor func deleteSection() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Brewfile-delete-\(UUID().uuidString)")
-        let initial = "# Dev\nbrew \"git\"\nbrew \"gh\"\n# Apps\ncask \"firefox\"\n"
+        let initial = "## Dev\nbrew \"git\"\nbrew \"gh\"\n## Apps\ncask \"firefox\"\n"
         try initial.write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -193,8 +199,172 @@ struct BrewfileViewModelSectionTests {
         let names = vm.allEntries.map(\.name)
         #expect(names == ["firefox"])
         let written = try String(contentsOf: url, encoding: .utf8)
-        #expect(!written.contains("# Dev"))
-        #expect(written.contains("# Apps"))
+        #expect(!written.contains("## Dev"))
+        #expect(written.contains("## Apps"))
+    }
+}
+
+// MARK: - mrk's sections
+
+/// The edits on a Brewfile written as mrk's is: `## ` lines for sections,
+/// prose in `# ` lines between entries, an empty Taps section, and a note
+/// that closes the last formula section above the cask sections.
+@Suite("mrk's sections")
+struct MrkSectionTests {
+    static let brewfile = """
+    ## Taps
+    # None. A tap was here once.
+
+    ## CLI Tools - General Utilities
+    brew "bash"
+    brew "bat"
+    # GNU coreutils. dotfiles puts its gnubin first on PATH, so ls, cat, date,
+    # stat and the rest are the GNU versions.
+    brew "coreutils"
+    brew "gh"
+    brew "tree"
+
+    ## Repo essentials
+    brew "git"
+    brew "jq"
+
+    # Casks are filed by the category each app declares for itself.
+    ## Casks - Audio
+    cask "audio-hijack"
+
+    ## Casks - Utilities
+    cask "appcleaner"
+
+    """
+
+    /// A view model over the Brewfile in the temporary folder, and its URL.
+    /// The nodes alone: load(from:) would ask the real brew what is outdated.
+    @MainActor private func loaded() throws -> (BrewfileViewModel, URL) {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Brewfile-mrk-\(UUID().uuidString)")
+        try Self.brewfile.write(to: url, atomically: true, encoding: .utf8)
+        let vm = BrewfileViewModel()
+        vm.nodes = try BrewfileParser.parse(url: url)
+        return (vm, url)
+    }
+
+    @MainActor private func entry(_ name: String, _ vm: BrewfileViewModel) throws -> BrewfileEntry {
+        try #require(vm.allEntries.first { $0.name == name })
+    }
+
+    @Test("Prose is not a section, and a ## line names one without its marks")
+    @MainActor func proseIsNotASection() throws {
+        let (vm, url) = try loaded()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        #expect(vm.sectionNames == ["CLI Tools - General Utilities", "Repo essentials",
+                                    "Casks - Audio", "Casks - Utilities"])
+        #expect(try entry("gh", vm).section == "CLI Tools - General Utilities")
+        #expect(try entry("git", vm).section == "Repo essentials")
+        #expect(MrkCheckout.formulaSections(in: vm.nodes) == ["CLI Tools - General Utilities", "Repo essentials"])
+    }
+
+    @Test("Two ## lines with one name are one section, where it first appears")
+    func oneNameOneSection() {
+        let sections = BrewfileParser.sections(from: BrewfileParser.parse(string: """
+        ## A
+        brew "a"
+        ## B
+        brew "b"
+        ## A
+        brew "c"
+        """))
+        #expect(sections.map(\.name) == ["A", "B"])
+        #expect(sections[0].entries.map(\.name) == ["a", "c"])
+    }
+
+    @Test("A renamed section is a ## line sync still offers, whatever marks were typed")
+    @MainActor func renameWritesASection() throws {
+        let (vm, url) = try loaded()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        vm.renameSection(from: "Repo essentials", to: "## Repo basics", brewfileURL: url)
+
+        let written = try String(contentsOf: url, encoding: .utf8)
+        #expect(written.contains("\n## Repo basics\nbrew \"git\""))
+        #expect(!written.contains("Repo essentials"))
+        #expect(written.contains("# GNU coreutils."))
+        #expect(MrkCheckout.formulaSections(in: vm.nodes) == ["CLI Tools - General Utilities", "Repo basics"])
+        #expect(try entry("jq", vm).section == "Repo basics")
+    }
+
+    @Test("A rename to another section's name is refused, and changes nothing")
+    @MainActor func renameRefusesATakenName() throws {
+        let (vm, url) = try loaded()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        vm.renameSection(from: "Repo essentials", to: "CLI Tools - General Utilities", brewfileURL: url)
+
+        #expect(vm.error != nil)
+        #expect(!vm.canUndo)
+        #expect(try String(contentsOf: url, encoding: .utf8) == Self.brewfile)
+    }
+
+    @Test("A moved entry goes in name order, and before the note that closes the section")
+    @MainActor func moveFilesInNameOrder() throws {
+        let (vm, url) = try loaded()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        vm.move(entries: [try entry("tree", vm), try entry("bat", vm)], to: "Repo essentials", brewfileURL: url)
+
+        let written = try String(contentsOf: url, encoding: .utf8)
+        #expect(written.contains("""
+        ## Repo essentials
+        brew "bat"
+        brew "git"
+        brew "jq"
+        brew "tree"
+
+        # Casks are filed
+        """))
+        #expect(try entry("tree", vm).section == "Repo essentials")
+    }
+
+    @Test("A new formula section goes at the end, and a new cask section among the cask sections")
+    @MainActor func newSectionsGoWhereSyncPutsThem() throws {
+        let (vm, url) = try loaded()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        vm.move(entries: [try entry("bat", vm)], to: "Shells", brewfileURL: url)
+        vm.move(entries: [try entry("audio-hijack", vm)], to: "Casks - Developer Tools", brewfileURL: url)
+
+        let written = try String(contentsOf: url, encoding: .utf8)
+        #expect(written.hasSuffix("cask \"appcleaner\"\n\n## Shells\nbrew \"bat\"\n"))
+        #expect(written.contains("""
+        ## Casks - Audio
+
+        ## Casks - Developer Tools
+        cask "audio-hijack"
+
+        ## Casks - Utilities
+        """))
+        #expect(MrkCheckout.formulaSections(in: vm.nodes).last == "Shells")
+    }
+
+    @Test("A deleted section loses its ## line and its entries, and keeps its prose")
+    @MainActor func deleteKeepsProse() throws {
+        let (vm, url) = try loaded()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        vm.deleteSection("CLI Tools - General Utilities", brewfileURL: url)
+
+        let written = try String(contentsOf: url, encoding: .utf8)
+        #expect(!written.contains("## CLI Tools"))
+        #expect(!written.contains(#"brew "coreutils""#))
+        #expect(written.contains("# stat and the rest are the GNU versions."))
+        #expect(vm.allEntries.map(\.name) == ["git", "jq", "audio-hijack", "appcleaner"])
+    }
+
+    @Test("A typed name loses the ## typed before it, and its other lines")
+    func typedNames() {
+        #expect(BrewfileViewModel.sectionName(typed: "## Repo basics") == "Repo basics")
+        #expect(BrewfileViewModel.sectionName(typed: "  Shells  \nsecond line") == "Shells")
+        #expect(BrewfileViewModel.sectionName(typed: "###") == "")
     }
 }
 
@@ -230,10 +400,10 @@ struct BrewfileViewModelAddRemoveTests {
     @MainActor func removeByPackage() throws {
         // A formula and a cask can share a name; only the one uninstalled goes.
         let (vm, url) = try loaded("""
-        # Tools
+        ## Tools
         brew "git"
         brew "gh"
-        # Apps
+        ## Apps
         cask "git"
         cask "firefox", greedy: true
         """)
@@ -245,7 +415,7 @@ struct BrewfileViewModelAddRemoveTests {
         let written = try String(contentsOf: url, encoding: .utf8)
         #expect(!written.contains(#"cask "git""#))
         #expect(written.contains(#"brew "git""#))
-        #expect(written.contains("# Apps"))
+        #expect(written.contains("## Apps"))
         #expect(vm.canUndo)
     }
 
