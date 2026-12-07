@@ -4,6 +4,11 @@ All notable changes to Dipstick are documented here. Every released version has 
 
 Write a version's entry before releasing it, and put the same prose in `release-notes/v<version>.md`: `release.sh` publishes that file as the release's notes, and stops before building anything when it is absent.
 
+## [Unreleased]
+
+**Fixed**
+- **The line above the Homebrew window's screen takes a drag from either side of it.** Only the half above the line answered: the screen covered the half below, so a press just under the line did nothing. It shows the cursor a split view's divider does, without the hover handling that could leave the resize cursor stuck, and after the window has been made smaller a drag moves the screen at once, where it used to stay put until the drag had covered the height the window took away.
+
 ## [0.18] — 2026-12-06
 
 **Added**
