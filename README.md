@@ -183,6 +183,12 @@ of copying them:
   deleting a section, and removing an installed package, Dipstick makes to
   the Brewfile itself. After each one it runs
   `check-picker-desc --fix`, so no description is missing or left behind.
+- A section is a `## ` line, as sync reads it; a `# ` line is a note in the
+  section it sits in. A moved entry goes in name order, as sync files an add,
+  and a new section goes where sync would put it: a cask section among the
+  other cask sections, any other at the end. A renamed or new section is a
+  `## ` line, so sync offers it for a formula, and deleting a section keeps
+  its notes.
 - **Install**, **Reinstall**, **Upgrade**, **Uninstall**, **Tap** and
   **Untap**, and the toolbar's **N updates**, run `brew` in the console, where
   a cask can ask for your password. While the console runs, the window waits;

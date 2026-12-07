@@ -188,105 +188,98 @@ final class BrewfileViewModel {
         save(to: brewfileURL)
     }
 
+    /// Renames a section: each of its `## ` lines says the new name. A name
+    /// another section has is refused, rather than make two sections one.
     func renameSection(from oldName: String, to newName: String, brewfileURL: URL) {
-        let trimmed = sanitizeSectionName(newName)
-        guard !trimmed.isEmpty, trimmed != oldName else { return }
-        pushUndo()
-
+        let name = Self.sectionName(typed: newName)
+        guard !name.isEmpty, name != oldName else { return }
+        guard headerIndex(of: name, in: nodes) == nil else {
+            error = "The Brewfile already has a section named “\(name)”."
+            return
+        }
+        var renamed = nodes
         var didChange = false
-        for i in nodes.indices {
-            if case .comment(let raw) = nodes[i],
-               BrewfileParser.commentBody(raw) == oldName {
-                nodes[i] = .comment("# \(trimmed)")
+        for i in renamed.indices {
+            if case .comment(let raw) = renamed[i], BrewfileParser.sectionName(raw) == oldName {
+                renamed[i] = .comment(BrewfileParser.header(name))
                 didChange = true
             }
         }
         guard didChange else { return }
-
-        nodes = BrewfileParser.resection(nodes)
+        pushUndo()
+        nodes = BrewfileParser.resection(renamed)
         save(to: brewfileURL)
     }
 
-    /// Remove a whole section: drop the header comment AND every entry
-    /// the parser considered part of it.
+    /// Removes a section: its `## ` lines and every entry in it. Its prose
+    /// stays, since a note at a section's end can be about the sections
+    /// after it, as mrk's note above the cask sections is.
     func deleteSection(_ name: String, brewfileURL: URL) {
-        pushUndo()
-
-        var newNodes: [BrewfileNode] = []
-        var skippingHeader = false
-        for node in nodes {
+        let kept = nodes.filter { node in
             switch node {
-            case .comment(let raw):
-                let body = BrewfileParser.commentBody(raw)
-                if body == name {
-                    skippingHeader = true   // drop this header
-                    continue
-                } else if !body.isEmpty {
-                    skippingHeader = false  // entered a different section
-                    newNodes.append(node)
-                } else {
-                    newNodes.append(node)
-                }
-            case .entry(let e):
-                if e.section == name { continue }   // drop entries in deleted section
-                newNodes.append(node)
-            case .blank, .unknown:
-                newNodes.append(node)
+            case .comment(let raw): return BrewfileParser.sectionName(raw) != name
+            case .entry(let e): return e.section != name
+            case .blank, .unknown: return true
             }
         }
-        _ = skippingHeader  // value tracked only to mirror parser flow
-
-        nodes = BrewfileParser.resection(newNodes)
+        guard kept.count != nodes.count else { return }
+        pushUndo()
+        nodes = BrewfileParser.resection(kept)
         // Drop selection IDs for entries we removed
         let liveIDs = Set(allEntries.map(\.id))
         selectedEntryIDs = selectedEntryIDs.intersection(liveIDs)
         save(to: brewfileURL)
     }
 
-    /// Move entries to a target section. Creates the section if it
-    /// doesn't exist. Insertion lands after the last entry of the
-    /// target section.
+    /// Moves entries to a section, each where sync would file it there: in
+    /// name order among the section's entries. A section the Brewfile lacks
+    /// is made where sync makes one (`BrewfileParser.newSectionIndex`).
     func move(entries: [BrewfileEntry], to section: String, brewfileURL: URL) {
-        let sanitized = sanitizeSectionName(section)
-        guard !sanitized.isEmpty, !entries.isEmpty else { return }
+        let name = Self.sectionName(typed: section)
+        guard !name.isEmpty, !entries.isEmpty else { return }
         pushUndo()
 
         let moveIDs = Set(entries.map(\.id))
-
-        // Pull the entries out, preserving their original order.
-        var moving: [BrewfileNode] = []
+        var moving: [BrewfileEntry] = []
         var remaining: [BrewfileNode] = []
         for node in nodes {
             if case .entry(let e) = node, moveIDs.contains(e.id) {
                 var updated = e
-                updated.section = sanitized
-                moving.append(.entry(updated))
+                updated.section = name
+                moving.append(updated)
             } else {
                 remaining.append(node)
             }
         }
+        moving.sort { BrewfileParser.sortsBefore($0.name, $1.name) }
 
-        // Find the insertion point.
-        let lastEntryIdx = remaining.indices.last(where: {
-            if case .entry(let e) = remaining[$0] { return e.section == sanitized }
-            return false
-        })
-        if let lastEntryIdx {
-            remaining.insert(contentsOf: moving, at: remaining.index(after: lastEntryIdx))
-        } else if let headerIdx = remaining.indices.first(where: {
-            if case .comment(let raw) = remaining[$0] { return BrewfileParser.commentBody(raw) == sanitized }
-            return false
-        }) {
-            remaining.insert(contentsOf: moving, at: remaining.index(after: headerIdx))
+        if let header = headerIndex(of: name, in: remaining) {
+            for entry in moving {
+                let index = BrewfileParser.insertionIndex(for: entry.name, inSectionAt: header, of: remaining)
+                remaining.insert(.entry(entry), at: index)
+            }
         } else {
-            // No section yet — append a new section block.
-            if !remaining.isEmpty { remaining.append(.blank) }
-            remaining.append(.comment("# \(sanitized)"))
-            remaining.append(contentsOf: moving)
+            let block = [BrewfileNode.comment(BrewfileParser.header(name))] + moving.map { BrewfileNode.entry($0) }
+            if let before = BrewfileParser.newSectionIndex(for: name, in: remaining) {
+                remaining.insert(contentsOf: block + [.blank], at: before)
+            } else {
+                if !remaining.isEmpty { remaining.append(.blank) }
+                remaining.append(contentsOf: block)
+            }
         }
 
         nodes = BrewfileParser.resection(remaining)
         save(to: brewfileURL)
+    }
+
+    /// A section's name as it was typed: its first line, without a `## ` typed
+    /// before it (sync refuses a name that starts with #), at most 100
+    /// characters. Empty when nothing is left.
+    nonisolated static func sectionName(typed: String) -> String {
+        let line = typed.components(separatedBy: .newlines)
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+        let name = line.drop { $0 == "#" || $0.isWhitespace }.trimmingCharacters(in: .whitespaces)
+        return String(name.prefix(100))
     }
 
     // MARK: - Private
@@ -296,11 +289,12 @@ final class BrewfileViewModel {
         redoStack.removeAll()
     }
 
-    private func sanitizeSectionName(_ name: String) -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            .components(separatedBy: .newlines).first ?? ""
-        guard !trimmed.isEmpty else { return "General" }
-        return String(trimmed.prefix(100))
+    /// The first `## ` line that starts the section `name`: the one sync adds to.
+    private func headerIndex(of name: String, in nodes: [BrewfileNode]) -> Int? {
+        nodes.firstIndex { node in
+            if case .comment(let raw) = node { return BrewfileParser.sectionName(raw) == name }
+            return false
+        }
     }
 
     private func save(to url: URL) {

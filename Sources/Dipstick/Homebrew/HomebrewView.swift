@@ -82,9 +82,13 @@ struct HomebrewView: View {
     @ViewBuilder
     private func consoleScreen(_ session: ConsoleSession, height available: CGFloat) -> some View {
         let range: ClosedRange<CGFloat> = 200...max(200, available - 320)
-        HomebrewConsoleDivider(height: $consoleHeight, range: range)
         HomebrewConsoleView(session: session, hide: { homebrew.showsConsole = false })
-            .frame(height: min(max(consoleHeight, range.lowerBound), range.upperBound))
+            .frame(height: HomebrewConsoleDivider.clamp(consoleHeight, to: range))
+            // Over the screen, drawn after it and after the lists, so nothing
+            // covers any of its grip.
+            .overlay(alignment: .top) {
+                HomebrewConsoleDivider(height: $consoleHeight, range: range)
+            }
     }
 
     private var mainWindow: some View {

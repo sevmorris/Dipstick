@@ -77,7 +77,7 @@ struct BrewfileListView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: { name in
-            Text("Removes the “\(name)” header and every entry inside it. The packages will not be uninstalled.")
+            Text("Removes the “## \(name)” line and every entry in the section; its comments stay. The packages will not be uninstalled.")
         }
     }
 

@@ -73,31 +73,51 @@ struct HomebrewConsoleView: View {
 }
 
 /// The line between the lists and the screen, dragged to give one more room.
+///
+/// It lies over the screen's top edge (HomebrewView puts it there), so its
+/// grip reaches as far into the screen as into the lists. As a line of its
+/// own between the two, the screen drawn after it covered the lower half of
+/// its grip, and a press just below the line did nothing.
 struct HomebrewConsoleDivider: View {
     @Binding var height: CGFloat
     let range: ClosedRange<CGFloat>
-    @State private var start: CGFloat?
+    /// Where the drag in progress started, and the screen's height then.
+    @State private var anchor: (location: CGPoint, height: CGFloat)?
+
+    /// How tall the grip is, with the line across its middle.
+    static let grip: CGFloat = 9
 
     var body: some View {
         Divider()
-            .frame(height: 1)
-            .overlay {
-                Color.clear
-                    .frame(height: 9)
-                    .contentShape(Rectangle())
-                    .onHover { inside in
-                        if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                            .onChanged { drag in
-                                let from = start ?? height
-                                start = from
-                                height = min(max(from - drag.translation.height, range.lowerBound),
-                                             range.upperBound)
-                            }
-                            .onEnded { _ in start = nil }
-                    )
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.grip)
+            .contentShape(Rectangle())
+            // The cursor a split view's divider shows. Pushing and popping
+            // NSCursor on hover left it stuck when the screen went away under
+            // it, and the list's own cursor took over half the grip.
+            .pointerStyle(.rowResize)
+            .gesture(drag)
+            .offset(y: -(Self.grip - 1) / 2)
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { drag in
+                // A drag starts from the height on screen, which is less than
+                // `height` once the window has been made smaller; from
+                // `height`, the screen stayed put until the drag had covered
+                // the difference. A new start location is a new drag, even
+                // when the last one was cancelled and never ended.
+                if anchor?.location != drag.startLocation {
+                    anchor = (drag.startLocation, Self.clamp(height, to: range))
+                }
+                guard let anchor else { return }
+                height = Self.clamp(anchor.height - drag.translation.height, to: range)
             }
+            .onEnded { _ in anchor = nil }
+    }
+
+    static func clamp(_ height: CGFloat, to range: ClosedRange<CGFloat>) -> CGFloat {
+        min(max(height, range.lowerBound), range.upperBound)
     }
 }
