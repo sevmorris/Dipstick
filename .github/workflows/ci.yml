@@ -46,7 +46,7 @@ jobs:
           - os: macos-26
             xcode: '26.3'
           - os: xcode-27
-            xcode: '27.0'
+            xcode: '27.3'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

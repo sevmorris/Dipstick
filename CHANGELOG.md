@@ -4,6 +4,19 @@ All notable changes to Dipstick are documented here. Every released version has 
 
 Write a version's entry before releasing it, and put the same prose in `release-notes/v<version>.md`: `release.sh` publishes that file as the release's notes, and stops before building anything when it is absent.
 
+## [0.20] — 2026-12-24
+
+**Fixed**
+- **Dipstick can update itself when it is kept on another drive.** macOS can report 0 free space there however much is free, and the updater then said there wasn't enough disk space to install the new version. It now goes by the plain free-space figure when that happens. This takes effect from the update after this one, because the version you have now installs this one.
+
+**Developer**
+- `SelfUpdater.swift`, shared verbatim with the sibling apps, falls back to `volumeAvailableCapacity` when `volumeAvailableCapacityForImportantUsage` is 0. All ten copies changed together.
+- CI tests with Xcode 27.3, the version releases are built with, in place of 27.0.
+- `release.sh` re-checks that nothing else has moved the clone's `HEAD` before each commit and the push, and commits only the release's own files.
+
+**Updating**
+- From 0.8, **Update and Relaunch** installs this version in place.
+
 ## [0.19] — 2026-12-06
 
 **Fixed**
