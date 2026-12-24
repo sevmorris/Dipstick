@@ -218,6 +218,7 @@ final class ConsoleModelTests: XCTestCase {
         XCTAssertEqual(env["TERM"], "xterm-256color")
         XCTAssertEqual(env["PAGER"], "cat")
         XCTAssertEqual(env["GIT_PAGER"], "cat")
+        XCTAssertEqual(env["HOMEBREW_NO_ASK"], "1", "an update started in Dipstick is not confirmed again")
         XCTAssertNil(env["COLUMNS"])
         let fromTerminal = StatusModel.consoleEnvironment(
             ["TERM_PROGRAM": "Apple_Terminal", "TERM_PROGRAM_VERSION": "466", "TERM_SESSION_ID": "x", "COLORTERM": "truecolor"],

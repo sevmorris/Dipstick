@@ -4,10 +4,16 @@ All notable changes to Dipstick are documented here. Every released version has 
 
 Write a version's entry before releasing it, and put the same prose in `release-notes/v<version>.md`: `release.sh` publishes that file as the release's notes, and stops before building anything when it is absent.
 
-## [Unreleased]
+## [0.21] — 2026-12-24
+
+**Fixed**
+- **Homebrew no longer asks you to confirm an update you started in Dipstick.** Homebrew asks "Do you want to proceed with the upgrade?" when an upgrade takes in packages you did not name, and every time none is named, as in `make update`. Commands in Dipstick's console now run with `HOMEBREW_NO_ASK`, so updates, installs and reinstalls go ahead, from the Homebrew window, the menu bar's fixes and the Commands pane. A cask can still ask for your password, and Homebrew asks as before in Terminal.
 
 **Developer**
 - `release.sh` no longer waits for CI. It stops only when the commit's CI run has failed, or a job in an unfinished run has, and warns when CI has no result yet, or when GitHub had no runner for a job and marked the run as failed for it. It still runs the test suite itself before it builds.
+
+**Updating**
+- From 0.8, **Update and Relaunch** installs this version in place.
 
 ## [0.20] — 2026-12-24
 

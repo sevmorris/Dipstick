@@ -556,6 +556,11 @@ final class StatusModel {
         // A pager would wait for keys the console does not send.
         env["PAGER"] = "cat"
         env["GIT_PAGER"] = "cat"
+        // brew asks before an upgrade, install or reinstall that takes in
+        // more than the packages named, and before every upgrade that names
+        // none, as make update's does. The click that ran the command was
+        // the answer. brew still asks about an untap or a cleanup.
+        env["HOMEBREW_NO_ASK"] = "1"
         // The terminal's size is the terminal's to say.
         env["COLUMNS"] = nil
         env["LINES"] = nil
