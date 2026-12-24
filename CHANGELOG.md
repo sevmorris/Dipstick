@@ -8,6 +8,7 @@ Write a version's entry before releasing it, and put the same prose in `release-
 
 **Developer**
 - `release.sh` no longer waits for CI. It stops only when the commit's CI run has failed, or a job in an unfinished run has, and warns when CI has no result yet, or when GitHub had no runner for a job and marked the run as failed for it. It still runs the test suite itself before it builds.
+- CI skips the Mac tests when the same app code has already passed on every Mac. A merge, a release's version bump, and notes or docs no longer repeat them. `scripts/ci-changes.sh` decides, and runs the tests whenever it can't tell.
 
 ## [0.20] — 2026-12-24
 
