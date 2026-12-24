@@ -8,6 +8,7 @@ Write a version's entry before releasing it, and put the same prose in `release-
 
 **Developer**
 - CI's Mac tests run only when they are started by hand, with `gh workflow run ci.yml`. `release.sh` still runs the full suite before it builds.
+- The shared-files check compares against Downlord too, the tenth app that carries them.
 
 ## [0.21] — 2026-12-24
 
