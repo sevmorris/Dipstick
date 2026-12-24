@@ -250,6 +250,12 @@ otherwise makes mrk-picker and mrk-menu wait five seconds before they draw.
 What scrolls off the top stays in the console, as the record of the run, and
 `PAGER` and `GIT_PAGER` are `cat`.
 
+`HOMEBREW_NO_ASK` is set too, so an update, install or reinstall you start in
+Dipstick, `make update` included, goes ahead without Homebrew's "Do you want
+to proceed" question. Homebrew still asks before it untaps a tap whose
+packages are installed, and a cask can still ask for your password. In
+Terminal, Homebrew asks as before.
+
 While a command runs, the console's window does not close and Dipstick does not
 quit, so a command cannot be cut off between a commit and its push. The fix
 buttons that use the console wait, the panes wait under a banner that names
