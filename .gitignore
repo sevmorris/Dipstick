@@ -3,3 +3,8 @@ build/
 *.dmg
 .DS_Store
 .swiftpm/
+
+# Python caches and Claude Code's worktrees
+__pycache__/
+*.pyc
+.claude/
