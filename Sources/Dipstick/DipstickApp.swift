@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-let appVersion = "0.19"
+let appVersion = "0.20"
 
 // MARK: - Launch
 
